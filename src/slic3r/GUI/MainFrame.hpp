@@ -476,6 +476,14 @@ public:
     void        add_to_recent_projects(const wxString& filename);
     void        get_recent_projects(boost::property_tree::wptree &tree, int images);
     void        open_recent_project(size_t file_id, wxString const & filename);
+    // OPF: the recently opened projects, newest first (Home's Recently opened).
+    std::vector<wxString> recent_projects() const
+    {
+        std::vector<wxString> files;
+        for (size_t i = 0; i < m_recent_projects.GetCount(); ++i)
+            files.push_back(m_recent_projects.GetHistoryFile(i));
+        return files;
+    }
     void        remove_recent_project(size_t file_id, wxString const &filename);
 
     void        technology_changed();

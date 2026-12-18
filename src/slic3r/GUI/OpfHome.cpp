@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <string>
+#include <vector>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/log/trivial.hpp>
@@ -184,10 +185,11 @@ void OpfHome::fill_recent()
 {
     m_recent->Freeze();
     m_recent_list->Clear(true);
-    MainFrame* frame = wxGetApp().mainframe;
-    const size_t count = frame ? frame->m_recent_projects.GetCount() : 0;
+    MainFrame*                  frame = wxGetApp().mainframe;
+    const std::vector<wxString> files = frame ? frame->recent_projects() : std::vector<wxString>();
+    const size_t                count = files.size();
     for (size_t i = 0; i < count; ++i) {
-        const wxString path = frame->m_recent_projects.GetHistoryFile(i);
+        const wxString path = files[i];
         auto*          b    = new Button(m_recent, wxFileName(path).GetName());
         b->SetStyle(ButtonStyle::Regular, ButtonType::Expanded);
         b->SetToolTip(path);
