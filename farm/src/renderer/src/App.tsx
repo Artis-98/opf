@@ -212,8 +212,9 @@ function Shell() {
           <button className="icon-btn" title="Settings" aria-label="Settings" onClick={() => setSettingsOpen(true)}>{Icon.settings}</button>
         </div>
       </header>
+      {snap.connection?.mode === "client" && <div className={`banner ${snap.connection.connected ? "" : "err"}`} role="status">{snap.connection.connected ? `Connected to shared farm · ${snap.connection.address}` : snap.connection.error}</div>}
       <div style={{ minHeight: 0 }}>
-        {view === "farm" && (
+        {view === "farm" && (!snap.connection || snap.connection.connected || snap.data.printers.length > 0) && (
           <FarmView sel={sel} setSel={setSel} onAddPlate={addPlate} onPrepareInbox={prepareInbox} onEditPlate={editPlate} flash={flash}
             onAddPrinter={(place) => setPrinterDialog({ id: null, place })} onEditPrinter={(id) => setPrinterDialog({ id })} />
         )}

@@ -66,6 +66,14 @@ Prepare and Preview are OrcaSlicer's own and are kept close to upstream so its u
 
 ## The farm page and the slicer
 
+Farm-only updates can connect a PC to a shared farm without changing the native
+slicer. The local service stays on `127.0.0.1:7878`; in client mode it proxies
+uploads, project downloads and printer actions to the authenticated host. It
+publishes the host's snapshot to both embedded tabs and leaves its saved local
+printer drivers disconnected. `network.json` in the user's data directory
+stores local/host/client mode. Home Assistant can run the same headless server
+through the app in `home-assistant/opf_server/`, with persistent `/data` storage.
+
 The page talks to the slicer with `window.wx.postMessage(JSON.stringify(message))`:
 
 | `command`        | Fields                         | What the slicer does                                    |

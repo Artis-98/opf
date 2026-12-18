@@ -99,6 +99,25 @@ windows when started from OPF or the Windows desktop shortcut.
 
 macOS and Linux: run `./OPF.sh` the same way.
 
+## One farm on several PCs
+
+From farm version 0.2.4, open **Settings → Shared farm** on the main PC,
+tick **Share this farm on the local network**, and save. After OPF restarts,
+the same section shows its address and access code. On each other PC choose
+**Connect to an existing farm**, enter those details, and save.
+
+Every PC now sees the same printers, queues and timeline. Prepare and Preview
+run locally, including Send to farm and Edit. The connection is saved across
+starts. Closing the main PC's window leaves its tray service running; quitting
+OPF or switching that PC off stops sharing. An unreachable server is marked
+offline and does not make clients start a separate local farm.
+
+To keep the farm running while all PCs are off, install **OPF Server** on
+Home Assistant OS/Supervisor. See [installation and migration](../home-assistant/opf_server/DOCS.md)
+and the [Home Assistant app repository](https://github.com/Artis-98/opf-home-assistant).
+The first PC can copy its printers, queues and files into an empty server;
+the original local farm remains as a backup. Other PCs connect without copying.
+
 To try things without printing, open **Settings → Test printers** and add a
 simulated A1 and A1 mini. They sit on their own shelf, behave like real
 printers, and can run up to 60 times faster.

@@ -1,0 +1,24 @@
+name: OPF Server
+version: "0.2.4"
+slug: opf_server
+description: Shared printers, queues and timeline for every OPF PC on your local network.
+url: https://github.com/Artis-98/opf
+arch:
+  - amd64
+  - aarch64
+startup: services
+boot: auto
+init: true
+stage: experimental
+ports:
+  "7878/tcp": 7878
+ports_description:
+  "7878/tcp": OPF farm and API for your PCs
+webui: http://[HOST]:[PORT:7878]/
+watchdog: tcp://[HOST]:[PORT:7878]
+options:
+  access_code: ""
+  timezone: UTC
+schema:
+  access_code: password
+  timezone: str

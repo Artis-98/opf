@@ -1,0 +1,43 @@
+name: OPF Home Assistant server
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, aarch64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: home-assistant
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: home-assistant/opf_server
+          platforms: linux/${{ matrix.arch == 'aarch64' && 'arm64' || 'amd64' }}
+          build-args: BUILD_ARCH=${{ matrix.arch }}
+          tags: opf-server:test
+          load: true
+      - name: Test startup, authentication and persistent shared queue
+        run: |
+          mkdir -p /tmp/opf-data
+          printf '%s' '{"access_code":"ci-test-access-code","timezone":"Europe/Riga"}' > /tmp/opf-data/options.json
+          docker run -d --name opf -p 7878:7878 -v /tmp/opf-data:/data opf-server:test
+          for attempt in $(seq 1 60); do
+            curl --fail --silent -H 'Authorization: Bearer ci-test-access-code' http://127.0.0.1:7878/api/v1/ui/snapshot > /tmp/snapshot.json && break
+            sleep 2
+          done
+          node home-assistant/opf_server/smoke-test.cjs
+          docker restart opf
+          for attempt in $(seq 1 60); do
+            curl --fail --silent -H 'Authorization: Bearer ci-test-access-code' http://127.0.0.1:7878/api/v1/ui/snapshot > /tmp/snapshot.json && break
+            sleep 2
+          done
+          node home-assistant/opf_server/smoke-test.cjs --restored
+      - name: Container logs
+        if: always()
+        run: docker logs opf

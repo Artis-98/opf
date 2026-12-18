@@ -44,6 +44,16 @@ afterEach(() => {
 });
 
 describe("local API", () => {
+  it("loads public UI assets while keeping a remote browser's farm behind the access code", async () => {
+    const base = (await setup()).replace("/api/v1", "");
+    const headers = { Authorization: "Bearer wrong" };
+    expect((await fetch(base + "/", { headers })).status).toBe(401);
+    const asset = await fetch(base + "/assets/app.js", { headers });
+    expect(asset.status).toBe(200);
+    expect(await asset.text()).toBe("console.log(1)");
+    expect((await fetch(base + "/api/v1/ui/snapshot", { headers })).status).toBe(401);
+    expect((await fetch(base + "/?token=secret")).status).toBe(200);
+  });
   it("refuses requests without the token", async () => {
     const base = await setup();
     expect((await fetch(`${base}/printers`)).status).toBe(401);

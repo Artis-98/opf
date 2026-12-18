@@ -204,6 +204,7 @@ export interface SlicerInfo {
 }
 
 export interface Snapshot {
+  connection?: { mode: "local" | "host" | "client"; address: string; connected: boolean; error?: string };
   data: FarmData;
   live: Record<string, LiveState>;
   slicer: SlicerInfo;
