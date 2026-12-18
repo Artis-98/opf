@@ -13,7 +13,7 @@ import { randomBytes } from "node:crypto";
 import { RemoteFarm, readFarmConnection, connectionInfo, saveFarmConnection, farmAddress } from "./farm-network";
 import { exportFarm, importFarm } from "./farm-transfer";
 import type { FarmConnectionConfig } from "../preload/api";
-import type { Snapshot } from "../core/types";
+import type { Snapshot, SnapshotUpdate } from "../core/types";
 import type { SlicerInfo } from "../core/types";
 import type { Result } from "../preload/api";
 import { findSlicer } from "./slicer";
@@ -42,21 +42,29 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
   const runtimeId = randomBytes(12).toString("hex");
   const listeners = new Set<(snapshot: Snapshot) => void>();
   let remote: RemoteFarm | undefined;
+  const timeline = (): NonNullable<Snapshot["timeline"]> => {
+    const { data, live } = farm.view(), now = new Date();
+    return { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, printers: Object.fromEntries(data.printers.map(p => [p.id,
+      schedulePrinter(data.settings, live[p.id], data.current[p.id], data.queues[p.id] ?? [], now).slots.map(slot => ({
+        jobId: slot.job.id, start: slot.start.toISOString(), end: slot.end.toISOString(), current: slot.current,
+      })),
+    ])) };
+  };
+  const rev = () => `${runtimeId}:${farm.revision}`;
   const snapshot = (): Snapshot => {
     if (remote) return { ...remote.snapshot(), slicer };
-    const snap = farm.snapshot(), now = new Date();
-    return { ...snap, connection: { mode: network.mode, address: "", connected: true },
-      timeline: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, printers: Object.fromEntries(snap.data.printers.map(p => [p.id,
-        schedulePrinter(snap.data.settings, snap.live[p.id], snap.data.current[p.id], snap.data.queues[p.id] ?? [], now).slots.map(slot => ({
-          jobId: slot.job.id, start: slot.start.toISOString(), end: slot.end.toISOString(), current: slot.current,
-        })),
-      ])) },
-    };
+    return { ...farm.snapshot(), connection: { mode: network.mode, address: "", connected: true }, timeline: timeline(), rev: rev() };
+  };
+  /** For a connected PC: the farm's printers, queues and history (megabytes with thumbnails) only when they changed. */
+  const snapshotSince = (since: string): SnapshotUpdate => {
+    if (remote || since !== rev()) return snapshot();
+    return { ...farm.liveSnapshot(), connection: { mode: network.mode, address: "", connected: true }, timeline: timeline(), rev: since };
   };
   const emit = () => { const s = snapshot(); for (const cb of listeners) cb(s); };
   const subscribe = (cb: (snapshot: Snapshot) => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
   // Idle printers need fresh queue predictions too, including in an ingress browser.
-  const heartbeat = setInterval(emit, 30_000);
+  // (A connected PC's RemoteFarm does this itself.)
+  const heartbeat = setInterval(() => { if (!remote) emit(); }, 30_000);
   farm.subscribe(emit);
   if (network.mode === "client") {
     farm.updateSettings({ api: { ...farm.settings.api, enabled: true } });
@@ -70,7 +78,7 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
   let api: Server | null = null;
   const apiPort = () => typeof api?.address() === "object" && api.address() ? (api.address() as { port: number }).port : farm.settings.api.port;
   const connection = {
-    info: () => connectionInfo(network, apiPort(), farm.settings.api.token, farm.snapshot().data.printers.length, runtimeId),
+    info: () => connectionInfo(network, apiPort(), farm.settings.api.token, farm.view().data.printers.length, runtimeId),
     configure: async (input: FarmConnectionConfig & { copyFarm?: boolean }) => {
       if (!opts.onConnectionChange) throw new Error("Configure a headless server through its startup options.");
       if (!["local", "host", "client"].includes(input.mode)) throw new Error("Choose a farm connection mode.");
@@ -98,7 +106,7 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
   const serve = () => {
     stopApi(api);
     api = startApi(farm, { host: opts.host ?? (network.mode === "host" ? "0.0.0.0" : "127.0.0.1"), uiRoot, uploads: join(opts.dataDir, "uploads"), act: runAction, updates: opts.updates,
-      snapshot, subscribe, remote, network: connection,
+      snapshot, snapshotSince, subscribe, remote, network: connection,
       importFarm: network.mode === "host" ? archive => {
         const imported = importFarm(archive, farm.snapshot().data, join(opts.dataDir, "uploads"));
         try { farm.replaceData(imported.data); saver.flush(); } catch (e) { imported.cleanup(); throw e; }
@@ -108,6 +116,9 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
 
   async function runAction(name: string, args: unknown[]): Promise<Result<unknown>> {
     try {
+      // The demo replaces the whole farm: a shared one is every PC's, so it is never replaced, not
+      // from this PC, a connected one or Home Assistant.
+      if (name === "replaceData" && network.mode !== "local") return { ok: false, error: "The demo only replaces a farm that is not shared." };
       if (remote) return await remote.act(name, args);
       if (network.mode === "host" && name === "updateSettings") {
         // A connected PC may edit working hours, but must not disable or move the server it uses.

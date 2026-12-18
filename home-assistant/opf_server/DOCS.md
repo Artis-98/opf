@@ -5,11 +5,14 @@
    `https://github.com/Artis-98/opf-home-assistant`.
 2. Install **OPF Server**. The first installation builds a small container;
    allow a few minutes.
-3. In its **Configuration**, set `access_code` to a private code of at least
-   16 characters and `timezone` to your local timezone, for example
-   `Europe/Riga`. The timezone determines the working-hours schedule.
-4. Start it and enable **Start on boot**, **Watchdog** and **Show in sidebar**.
+3. Start it and enable **Start on boot**, **Watchdog** and **Show in sidebar**.
    Open **Web UI** or **OPF** in the sidebar. Home Assistant signs you in.
+4. On the first start OPF makes the farm access code your PCs connect with and
+   puts it in the app's **Configuration** tab as `access_code`. To use your own,
+   enter one of at least 16 characters there and restart the app.
+
+Working hours and Timeline follow the timezone set in Home Assistant
+(**Settings → System → General**).
 
 The server stores its printers, files, queues and history in the app's `/data`
 folder. Include OPF Server in Home Assistant backups. The PCs do not have to
@@ -25,10 +28,10 @@ sideways on phones. Home Assistant's authenticated ingress carries the page,
 API and live updates. No separate OPF port forwarding or farm code is needed
 for this view. Only expose your normal Home Assistant remote access.
 Timeline uses the server's schedule and displays the workshop timezone, even
-when your phone is in another timezone. Keep the app's `timezone` setting correct.
+when your phone is in another timezone.
 
 The LAN address and access code are still used by desktop OPF PCs. A direct
-LAN browser connection asks for that code. Ingress port 8099 accepts only
+LAN browser connection asks for that code. The ingress port accepts only
 Supervisor's gateway; its headers cannot grant access from another machine.
 
 ## Notifications and dashboard sensors
@@ -93,9 +96,9 @@ Connect all other PCs without copying. Use a single host for the real printers.
 Returning a PC to local mode restores its saved local farm, so do that only
 after stopping the server if both copies contain the same printers.
 
-Print completion and bed-clear checks still require an operator. On the
-server, manually add printer IP addresses if network discovery cannot see
-through the container network. Desktop profile paths are cleared during
+Print completion and bed-clear checks still require an operator. The app runs
+on Home Assistant's host network, so **Search for printers** finds printers on
+the same network as Home Assistant. Desktop profile paths are cleared during
 transfer because those files live on the PC; slicing remains on the PC.
 
 ## Host on a Windows PC instead

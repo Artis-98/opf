@@ -29,7 +29,7 @@ const { port } = host.farm.settings.api;
 console.log(`OPF is running. Farm: http://127.0.0.1:${port}/  (data in ${dataDir})`);
 if (lan) console.log(`Shared farm is available on port ${port}. Use the configured farm access code to connect.`);
 const ha = process.env.OPF_HA_ENABLED === "1";
-const stopIngress = ha ? startIngress(8099, port, host.farm.settings.api.token) : undefined;
+const stopIngress = ha ? startIngress(Number(process.env.OPF_INGRESS_PORT) || 8099, port, host.farm.settings.api.token, process.env.OPF_INGRESS_HOST || "0.0.0.0") : undefined;
 const assistant = ha && process.env.SUPERVISOR_TOKEN ? startHomeAssistant(host, {
   token: process.env.SUPERVISOR_TOKEN,
   services: JSON.parse(process.env.OPF_HA_NOTIFY_SERVICES || "[]") as string[],

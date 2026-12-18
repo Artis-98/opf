@@ -71,6 +71,9 @@ export interface SliceResult {
 export async function slicePlate(req: SliceRequest, slicer: SlicerInfo, workRoot: string): Promise<SliceResult> {
   if (!slicer.found || !slicer.path) throw new Error("No slicer found. Install Bambu Studio or OrcaSlicer, or set its path in Settings.");
   if (!req.profile) throw new Error("This printer has no slicing profiles yet. Export them from your slicer and set them in the printer's settings.");
+  // On a shared farm the profiles are files on the PC that set them up, not on every PC.
+  const missing = [req.profile.machine, req.profile.process, ...req.profile.filaments].find((f) => !existsSync(f));
+  if (missing) throw new Error(`This printer's slicing profile ${basename(missing)} is not on this PC. Slice the plate in OPF Slicer's Prepare tab, or copy the profiles here to the same folder.`);
   if (!req.objects.length) throw new Error("The plate is empty.");
 
   const dir = join(workRoot, `slice-${Date.now().toString(36)}`);

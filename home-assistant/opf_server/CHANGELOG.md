@@ -1,3 +1,13 @@
+# 0.2.6
+
+- Start without setup: on the first start OPF makes the farm access code and
+  puts it in the app's Configuration tab.
+- Follow Home Assistant's own timezone; the separate timezone setting is gone.
+- Search for printers works from the server, which now runs on the host network.
+- Connected PCs download the farm's printers, queues and history only when they
+  change, instead of every 2 seconds.
+- The demo can no longer replace a shared farm.
+
 # 0.2.5
 
 - Open Farm and Timeline inside Home Assistant, including through its remote

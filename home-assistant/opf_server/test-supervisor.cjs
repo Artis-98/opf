@@ -9,6 +9,7 @@ http.createServer(async (req, res) => {
     if (req.url.startsWith("/core/api/services/")) notifications.push({ path: req.url, body: JSON.parse(body) });
     res.setHeader("Content-Type", "application/json"); res.end("[]"); return;
   }
+  if (req.url === "/info") { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ result: "ok", data: { timezone: "Europe/Riga" } })); return; }
   if (req.url === "/summary") { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ states, notifications })); return; }
   const prefix = "/api/hassio_ingress/ci-test";
   if (!req.url.startsWith(prefix + "/")) { res.writeHead(404); res.end(); return; }

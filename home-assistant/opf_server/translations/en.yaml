@@ -1,10 +1,7 @@
 configuration:
   access_code:
     name: Farm access code
-    description: At least 16 characters. Used by OPF PCs connecting over your local network.
-  timezone:
-    name: Workshop timezone
-    description: For example Europe/Riga. Working hours and Timeline use this timezone.
+    description: The code OPF PCs connect with over your local network. Leave it empty on the first start and OPF makes one and puts it here. Your own must be at least 16 characters.
   notify_services:
     name: Phone notification services
     description: Add the mobile_app_… service for each phone that should receive print alerts. Find names in Developer tools → Actions. Leave empty for Home Assistant notifications only.

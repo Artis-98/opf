@@ -237,9 +237,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Settings" onClose={onClose} footer={
       <>
-        {confirmDemo
+        {/* A shared farm is everyone's: the demo would replace it on every PC. */}
+        {(!snap.connection || snap.connection.mode === "local") && (confirmDemo
           ? <><span className="muted">Your printers and queues are replaced.</span><button className="btn danger solid" onClick={async () => { await opf.loadDemo(); onClose(); }}>Replace with the demo</button></>
-          : <button className="btn ghost" onClick={() => setConfirmDemo(true)}>Replace my farm with the demo…</button>}
+          : <button className="btn ghost" onClick={() => setConfirmDemo(true)}>Replace my farm with the demo…</button>)}
         <span className="sp" />
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn pri" onClick={save}>Save</button>

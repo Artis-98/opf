@@ -29,7 +29,7 @@ import type { PlateJob, PrinterConfig } from "../core/types";
 import type { Result } from "../preload/api";
 import { readPlateFile } from "./plate-file";
 import { discoverPrinters } from "./discover";
-import type { Snapshot } from "../core/types";
+import type { Snapshot, SnapshotUpdate } from "../core/types";
 import type { FarmConnectionInfo, FarmConnectionConfig } from "../preload/api";
 import type { RemoteFarm } from "./farm-network";
 import { MAX_TRANSFER } from "./farm-transfer";
@@ -47,6 +47,8 @@ export interface ServerOptions {
   /** OPF's own updates, for the page when it is not in OPF's window (OPF Slicer's Farm tab). */
   updates?: UpdateHooks;
   snapshot?: () => Snapshot;
+  /** `?rev=` on the snapshot: a connected PC that has this version of the farm gets only what changes often. */
+  snapshotSince?: (rev: string) => SnapshotUpdate;
   subscribe?: (cb: (snapshot: Snapshot) => void) => () => void;
   remote?: RemoteFarm;
   network?: { info(): FarmConnectionInfo; configure(config: FarmConnectionConfig & { copyFarm?: boolean }): Promise<void> };
@@ -344,7 +346,11 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
       if (path.startsWith("/api/v1/ui/")) {
         if (!local) return send(res, 401, { error: "Add ?token=<token from OPF's Settings> to the address." });
         const what = path.slice("/api/v1/ui/".length);
-        if (what === "snapshot" && req.method === "GET") return send(res, 200, opts.snapshot?.() ?? farm.snapshot());
+        if (what === "snapshot" && req.method === "GET") {
+          const since = url.searchParams.get("rev");
+          if (since && opts.snapshotSince) return send(res, 200, opts.snapshotSince(since));
+          return send(res, 200, opts.snapshot?.() ?? farm.snapshot());
+        }
         if (what === "act" && req.method === "POST") {
           const b = (await readJson(req)) as { name?: string; args?: unknown[] };
           return send(res, 200, await opts.act(String(b.name), Array.isArray(b.args) ? b.args : []));
