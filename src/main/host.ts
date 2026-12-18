@@ -10,7 +10,7 @@ import { FarmService } from "../core/farm";
 import { schedulePrinter } from "../core/schedule";
 import type { DriverFactory } from "../core/driver";
 import { randomBytes } from "node:crypto";
-import { RemoteFarm, readFarmConnection, connectionInfo, saveFarmConnection, farmAddress } from "./farm-network";
+import { RemoteFarm, readFarmConnection, connectionInfo, saveFarmConnection, farmAddress, farmHello } from "./farm-network";
 import { exportFarm, importFarm } from "./farm-transfer";
 import type { FarmConnectionConfig } from "../preload/api";
 import type { Snapshot, SnapshotUpdate } from "../core/types";
@@ -106,7 +106,7 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
   const serve = () => {
     stopApi(api);
     api = startApi(farm, { host: opts.host ?? (network.mode === "host" ? "0.0.0.0" : "127.0.0.1"), uiRoot, uploads: join(opts.dataDir, "uploads"), act: runAction, updates: opts.updates,
-      snapshot, snapshotSince, subscribe, remote, network: connection,
+      snapshot, snapshotSince, subscribe, remote, network: connection, hello: () => farmHello(network.mode),
       importFarm: network.mode === "host" ? archive => {
         const imported = importFarm(archive, farm.snapshot().data, join(opts.dataDir, "uploads"));
         try { farm.replaceData(imported.data); saver.flush(); } catch (e) { imported.cleanup(); throw e; }

@@ -31,7 +31,7 @@ import { readPlateFile } from "./plate-file";
 import { discoverPrinters } from "./discover";
 import type { Snapshot, SnapshotUpdate } from "../core/types";
 import type { FarmConnectionInfo, FarmConnectionConfig } from "../preload/api";
-import type { RemoteFarm } from "./farm-network";
+import { findFarms, type RemoteFarm } from "./farm-network";
 import { MAX_TRANSFER } from "./farm-transfer";
 import type { Change, UpdateState } from "./updater";
 
@@ -53,6 +53,8 @@ export interface ServerOptions {
   remote?: RemoteFarm;
   network?: { info(): FarmConnectionInfo; configure(config: FarmConnectionConfig & { copyFarm?: boolean }): Promise<void> };
   importFarm?: (archive: Uint8Array) => void;
+  /** GET /api/v1/hello: what this farm tells other PCs looking for shared farms. */
+  hello?: () => object;
 }
 
 export interface UpdateHooks {
@@ -324,6 +326,13 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
           return send(res, 200, { ok: true, value: null });
         }
         return send(res, 405, { error: "Method not allowed" });
+      }
+      // How other PCs find this farm on the network. Says nothing secret, so it needs no access code.
+      if (url.pathname === "/api/v1/hello" && req.method === "GET" && opts.hello) return send(res, 200, opts.hello());
+      // Settings → Shared farm: the shared farms on this PC's network. This computer's own page only.
+      if (url.pathname === "/api/v1/ui/find-farms" && req.method === "GET") {
+        if (!isLoopback(req)) return send(res, 403, { ok: false, error: "Search from OPF on this computer." });
+        return send(res, 200, await findFarms());
       }
       const own = ["/api/v1/ui/snapshot", "/api/v1/ui/events", "/api/v1/ui/update", "/api/v1/ui/whats-new", "/api/v1/ui/restart"];
       if (opts.remote && !own.includes(url.pathname) && (url.pathname.startsWith("/api/") || url.pathname.startsWith("/octo/"))) {

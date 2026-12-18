@@ -16,6 +16,7 @@ import { changesSinceLastRun, checkForRelease, checkForUpdate, isCheckout, resta
 import { checkFarmUpdate, installFarmUpdate, markGood, readState } from "./farm-update";
 import { slicerExe, startMini, type Mini } from "./mini";
 import { discoverPrinters } from "./discover";
+import { findFarms } from "./farm-network";
 import icon from "../../resources/icon.png?asset";
 import trayIcon from "../../resources/tray.png?asset";
 
@@ -206,6 +207,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle("opf:snapshot", () => host.snapshot());
   ipcMain.handle("opf:farmConnection", () => host.connection.info());
+  ipcMain.handle("opf:findFarms", () => findFarms());
   ipcMain.handle("opf:configureFarm", async (_event, config) => { try { await host.connection.configure(config); return ok(null); } catch (e) { return fail(e); } });
   ipcMain.handle("opf:discover", async () => {
     if (host.connection.info().mode === "client") return (await fetch('http://127.0.0.1:' + farm.settings.api.port + '/api/v1/ui/discover')).json();

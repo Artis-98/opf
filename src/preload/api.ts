@@ -46,6 +46,8 @@ export interface UpdateInfo {
 export interface OpfApi {
   farmConnection?(): Promise<FarmConnectionInfo>;
   configureFarm?(config: FarmConnectionConfig & { copyFarm?: boolean }): Promise<Result<null>>;
+  /** Shared farms on the local network, found by asking every neighbour (a few seconds). */
+  findFarms?(): Promise<FoundFarm[]>;
   snapshot(): Promise<Snapshot>;
   act(name: string, ...args: unknown[]): Promise<Result<unknown>>;
   onUpdate(cb: (s: Snapshot) => void): () => void;
@@ -73,6 +75,14 @@ export interface FarmConnectionConfig {
   mode: "local" | "host" | "client";
   address: string;
   token: string;
+}
+
+/** A shared farm another PC or Home Assistant offers on the local network. */
+export interface FoundFarm {
+  address: string;
+  /** The computer's name; null for a farm from before OPF 0.2.10, which does not say. */
+  name: string | null;
+  kind: "pc" | "home-assistant" | null;
 }
 
 export interface FarmConnectionInfo extends FarmConnectionConfig {

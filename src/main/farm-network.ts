@@ -1,4 +1,4 @@
-import { networkInterfaces } from "node:os";
+import { hostname, networkInterfaces } from "node:os";
 import { request, type IncomingMessage, type ServerResponse } from "node:http";
 import { request as secureRequest } from "node:https";
 import { isIP } from "node:net";
@@ -6,7 +6,8 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync } from "
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { Snapshot, SnapshotUpdate, PlateJob } from "../core/types";
-import type { FarmConnectionConfig, FarmConnectionInfo, Result } from "../preload/api";
+import type { FarmConnectionConfig, FarmConnectionInfo, FoundFarm, Result } from "../preload/api";
+import { neighbourAddresses } from "./discover";
 
 export function farmAddress(value: string): string {
   const url = new URL(value.includes("://") ? value : `http://${value}`);
@@ -18,6 +19,36 @@ export function farmAddress(value: string): string {
     throw new Error("Use the main farm's local IP address, for example http://192.168.1.49:7878.");
   }
   return url.origin;
+}
+
+/** What a farm tells anyone on the network who asks (GET /api/v1/hello), so other PCs can find it. Nothing secret. */
+export function farmHello(mode: FarmConnectionConfig["mode"]) {
+  return { opf: true, mode, name: hostname(), kind: process.env.OPF_HA_ENABLED === "1" ? "home-assistant" : "pc" };
+}
+
+/**
+ * Shared OPF farms on this PC's networks: every neighbour's OPF port is asked at once, a few seconds in all.
+ * Only a shared farm listens on the network; a farm used on its own PC, or connected to another, does not.
+ */
+export async function findFarms(port = 7878, addresses = neighbourAddresses(), timeoutMs = 1200): Promise<FoundFarm[]> {
+  const found: FoundFarm[] = [];
+  const probe = async (ip: string) => {
+    try {
+      const r = await fetch(`http://${ip}:${port}/api/v1/hello`, { signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
+      const text = await r.text();
+      if (r.ok) {
+        const h = JSON.parse(text) as { opf?: unknown; mode?: unknown; name?: unknown; kind?: unknown };
+        if (h.opf === true && h.mode === "host") {
+          found.push({ address: `http://${ip}:${port}`, name: typeof h.name === "string" ? h.name.slice(0, 60) : null, kind: h.kind === "home-assistant" ? "home-assistant" : "pc" });
+        }
+      } else if (r.status === 401 && text.includes("OPF")) {
+        // A shared farm from before 0.2.10: it asks for its access code even here.
+        found.push({ address: `http://${ip}:${port}`, name: null, kind: null });
+      }
+    } catch { /* nothing there */ }
+  };
+  for (let i = 0; i < addresses.length; i += 128) await Promise.all(addresses.slice(i, i + 128).map(probe));
+  return found.sort((a, b) => a.address.localeCompare(b.address, undefined, { numeric: true }));
 }
 
 export function readFarmConnection(dir: string): FarmConnectionConfig {

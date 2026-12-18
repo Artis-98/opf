@@ -7,14 +7,15 @@ import { emptyFarm } from "../core/farm";
 import type { FarmData, PlateJob, Snapshot } from "../core/types";
 import type { FarmConnectionInfo } from "../preload/api";
 import { startHost, type Host } from "./host";
-import { RemoteFarm, farmAddress, readFarmConnection, saveFarmConnection } from "./farm-network";
+import { RemoteFarm, farmAddress, findFarms, readFarmConnection, saveFarmConnection } from "./farm-network";
+import { createServer, type Server } from "node:http";
 import { exportFarm, importFarm } from "./farm-transfer";
 
 const dirs: string[] = [], hosts: Host[] = [];
 const dir = () => { const p = mkdtempSync(join(tmpdir(), "opf-network-")); dirs.push(p); return p; };
 afterEach(() => { hosts.splice(0).forEach(h => h.shutdown()); dirs.splice(0).forEach(p => rmSync(p, { recursive: true, force: true })); });
 const job = (): PlateJob => ({ id: "j", name: "bracket", file: null, ref: "order-1", createdAt: 0, minutes: 30, grams: 5, filaments: [], thumbnail: null, source: "estimate" });
-async function setup(mode: "host" | "client", address = "", token = "test-access-code", existing?: FarmData) {
+async function setup(mode: "local" | "host" | "client", address = "", token = "test-access-code", existing?: FarmData) {
   const dataDir = dir(); const data = existing ?? emptyFarm();
   data.settings.api = { enabled: true, port: 0, token };
   writeFileSync(join(dataDir, "farm.json"), JSON.stringify(data));
@@ -191,5 +192,22 @@ describe("copying an existing farm to an empty server", () => {
     await until(() => !!client.host.snapshot().connection?.connected);
     for (const h of [main.host, client.host]) expect((await h.runAction("replaceData", [emptyFarm()])).ok).toBe(false);
     expect(main.host.snapshot().data.printers).toHaveLength(1);
+  });
+  it("finds shared farms on the network, also ones from before they said hello", async () => {
+    const main = await setup("host");
+    const port = Number(new URL(main.url).port);
+    const [mine] = await findFarms(port, ["127.0.0.1"]);
+    expect(mine).toMatchObject({ address: main.url, kind: "pc" });
+    expect(mine.name).toBeTruthy();
+    // A farm used on its own PC is not offered: it is not shared.
+    const own = await setup("local");
+    expect(await findFarms(Number(new URL(own.url).port), ["127.0.0.1"])).toEqual([]);
+    const serve = (status: number, body: string) => new Promise<Server>(r => { const s = createServer((_q, res) => { res.writeHead(status); res.end(body); }).listen(0, "127.0.0.1", () => r(s)); });
+    const old = await serve(401, JSON.stringify({ error: "Send Authorization: Bearer <token> from OPF's Settings." }));
+    const other = await serve(401, "Unauthorized");
+    try {
+      expect(await findFarms((old.address() as { port: number }).port, ["127.0.0.1"])).toEqual([{ address: `http://127.0.0.1:${(old.address() as { port: number }).port}`, name: null, kind: null }]);
+      expect(await findFarms((other.address() as { port: number }).port, ["127.0.0.1"])).toEqual([]);
+    } finally { old.close(); other.close(); }
   });
 });

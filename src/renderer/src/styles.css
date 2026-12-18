@@ -401,3 +401,8 @@ button.slot-empty:hover { border-color: var(--grey); color: var(--fg-2); }
 .mini-p .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .mini-foot { display: flex; gap: 8px; padding: 10px 12px; background: var(--panel); border-top: 1px solid var(--line); }
 .mini-foot .btn { flex: 1; }
+
+/* Shared farms found on the network (Settings → Shared farm, and the welcome screen of a new PC). */
+.found-farms .help { display: flex; align-items: center; gap: 8px; }
+.found-farm { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
+.found-farm-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 10px; text-align: left; }

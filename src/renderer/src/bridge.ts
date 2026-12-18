@@ -4,7 +4,7 @@
 
 import { demoFactory, demoFarm } from "../../core/demo";
 import { FarmService } from "../../core/farm";
-import type { Change, OpfApi, Result, UpdateInfo, FarmConnectionInfo } from "../../preload/api";
+import type { Change, OpfApi, Result, UpdateInfo, FarmConnectionInfo, FoundFarm } from "../../preload/api";
 import type { FoundPrinter } from "../../core/types";
 
 declare global {
@@ -105,6 +105,7 @@ function httpBridge(): OpfApi {
       const r = await fetch(api("network"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) });
       return await r.json() as Result<null>;
     },
+    findFarms: () => get<FoundFarm[]>("find-farms", []),
     updateState: () => get<UpdateInfo | null>("update", null),
     discover: () => get<FoundPrinter[]>("discover", []),
     onUpdateReady: (cb) => {
