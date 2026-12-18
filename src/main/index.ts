@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, shell } from "electron";
 import { execFile, spawn } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -91,7 +91,17 @@ const running = process.env.OPF_FARM_UPDATE || app.getVersion();
  * (farm-update.ts); a new installer is offered as its download page.
  * The window asks over IPC; the web page (in OPF Slicer, or a browser) over the local web server.
  */
-function watchForUpdates(): UpdateHooks & { cameUp(): void } {
+/** OPF's own updates, for the windows, the local API and the tray menu. */
+export interface Updates extends UpdateHooks {
+  state(): UpdateState;
+  cameUp(): void;
+  /** Look now (the tray's Check for updates). False when GitHub could not be reached. */
+  checkNow(): Promise<boolean>;
+  /** Called whenever what is offered changes, so the tray menu can say it. */
+  onChange(cb: () => void): void;
+}
+
+function watchForUpdates(): Updates {
   const root = app.getAppPath();
   const userData = app.getPath("userData");
   let state: UpdateState | null = null;
@@ -100,11 +110,17 @@ function watchForUpdates(): UpdateHooks & { cameUp(): void } {
   const runtimeId = `${process.pid}-${Date.now()}`;
   const info = (): UpdateState => ({ behind: 0, changes: [], ...state,
     runningVersion: running, installedVersion: app.getVersion(), runtimeId });
+  const changed = new Set<() => void>();
   const publish = (next: UpdateState | null) => {
     state = next;
     broadcast("opf:updateReady", info());
+    for (const cb of changed) cb();
   };
-  const hooks = {
+  // A copy that does not update itself (run from a folder, not git) has nothing to look for.
+  let check = async () => true;
+  const hooks: Updates = {
+    checkNow: () => check(),
+    onChange: (cb) => void changed.add(cb),
     state: info,
     whatsNew: () => {
       const w = whatsNew;
@@ -159,15 +175,19 @@ function watchForUpdates(): UpdateHooks & { cameUp(): void } {
     }
     return checkForRelease(app.getVersion());
   };
-  const check = () =>
-    (fromGit ? checkForUpdate(root) : checkInstalled()).then(
+  let looking: Promise<boolean> | null = null;
+  check = () =>
+    (looking ??= (fromGit ? checkForUpdate(root) : checkInstalled()).then(
       (s) => {
         publish(s);
+        return true;
       },
-      () => { /* offline: try again later */ },
-    );
+      () => false, // offline: try again later
+    ).finally(() => (looking = null)));
   setTimeout(check, 15_000);
-  setInterval(check, fromGit ? 3 * 60_000 : 6 * 60 * 60_000);
+  // Installed copies: every hour, and soon after the PC wakes up, so a farm update is not half a day late.
+  setInterval(check, fromGit ? 3 * 60_000 : 60 * 60_000);
+  powerMonitor.on("resume", () => setTimeout(check, 30_000));
   return hooks;
 }
 
@@ -255,6 +275,7 @@ app.whenReady().then(() => {
     openFull,
     openWindow: showWindow,
     hasSlicer: () => slicerExe() !== null,
+    updates,
   });
   ipcMain.handle("opf:openFull", () => {
     mini?.hidePopup();
