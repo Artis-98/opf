@@ -138,9 +138,36 @@ async function askForAnycubic(addresses: string[], timeoutMs: number, parallel =
   return found;
 }
 
-/** Printers on this computer's networks, Bambu and Anycubic, found in about seven seconds. */
+/** What a Moonraker answer to /printer/info says about a Klipper printer, or null for anything else. */
+export function moonrakerFromInfo(host: string, info: unknown): FoundPrinter | null {
+  const r = (info as { result?: { hostname?: unknown; state?: unknown; software_version?: unknown } } | null)?.result;
+  if (!r || typeof r.state !== "string" || typeof r.software_version !== "string") return null;
+  const name = typeof r.hostname === "string" && r.hostname ? r.hostname : null;
+  return { driver: "moonraker", host, name, model: name && /snapmaker|u1/i.test(name) ? "Snapmaker U1" : null };
+}
+
+/** Asks every neighbouring address whether Moonraker (Klipper) answers on its port. */
+async function askForMoonraker(addresses: string[], timeoutMs: number, parallel = 48): Promise<FoundPrinter[]> {
+  const found: FoundPrinter[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < addresses.length) {
+      const host = addresses[next++];
+      try {
+        const r = await fetch(`http://${host}:7125/printer/info`, { signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
+        const p = moonrakerFromInfo(host, await r.json().catch(() => null));
+        if (p) found.push(p);
+      } catch { /* nothing there */ }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(parallel, addresses.length) }, worker));
+  return found;
+}
+
+/** Printers on this computer's networks, Bambu, Anycubic and Klipper, found in about seven seconds. */
 export async function discoverPrinters(): Promise<FoundPrinter[]> {
-  const [bambu, anycubic] = await Promise.all([listenForBambu(7000), askForAnycubic(neighbourAddresses(), 1200)]);
-  const all = [...bambu, ...anycubic.filter((a) => !bambu.some((b) => b.host === a.host))];
+  const near = neighbourAddresses();
+  const [bambu, anycubic, klipper] = await Promise.all([listenForBambu(7000), askForAnycubic(near, 1200), askForMoonraker(near, 1200)]);
+  const all = [...bambu, ...[...anycubic, ...klipper].filter((a) => !bambu.some((b) => b.host === a.host))];
   return all.sort((a, b) => a.host.localeCompare(b.host, undefined, { numeric: true }));
 }

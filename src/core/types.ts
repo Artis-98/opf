@@ -38,7 +38,7 @@ export interface PrinterConfig {
 
 /** A printer found on the local network by Add a printer's search (src/main/discover.ts). */
 export interface FoundPrinter {
-  driver: "bambu" | "anycubic";
+  driver: "bambu" | "anycubic" | "moonraker";
   host: string;
   /** The name it was given on its own screen, when it says. */
   name: string | null;
