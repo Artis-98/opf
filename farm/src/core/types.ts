@@ -207,7 +207,7 @@ export interface SlicerInfo {
 }
 
 export interface Snapshot {
-  timeline?: { timeZone: string; printers: Record<string, { jobId: string; start: string; end: string; current: boolean }[]> };
+  timeline?: { timeZone: string; printers: Record<string, { jobId: string; start: string; end: string; current: boolean; tooLong?: boolean }[]> };
   connection?: { mode: "local" | "host" | "client"; address: string; connected: boolean; error?: string };
   /** A shared farm's version of `data`: a connected PC that has this version gets the snapshot without it. */
   rev?: string;

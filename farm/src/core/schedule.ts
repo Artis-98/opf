@@ -17,6 +17,8 @@ export interface Slot {
   end: Date;
   /** The plate on the printer now. */
   current: boolean;
+  /** Longer than a working day, with overnight printing off: it starts at opening time and runs into the night anyway. */
+  tooLong?: boolean;
 }
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -72,9 +74,25 @@ export function nextStart(s: Settings, from: Date, minutes: number): Date {
   throw new Error(`A ${minutes}-minute plate never fits inside working hours with overnight printing off.`);
 }
 
+/** The first opening time at or after `from`: a long plate that never fits in a day starts then anyway. */
+export function nextOpen(s: Settings, from: Date): Date {
+  if (s.workEnd <= s.workStart) return new Date(from);
+  let day = startOfDay(from);
+  for (let i = 0; i < 400; i++) {
+    if (isWorkDay(s, day)) {
+      const open = atHour(day, s.workStart), close = atHour(day, s.workEnd);
+      const earliest = from > open ? from : open;
+      if (earliest < close) return earliest;
+    }
+    day = startOfDay(new Date(day.getTime() + 1.5 * DAY_MS));
+  }
+  return new Date(from);
+}
+
 /**
- * Every plate for one printer, in order, with when it starts and finishes.
- * Plates that can never fit are left out of the result and listed in `unschedulable`.
+ * Every plate for one printer, in order, with when it starts and finishes. A plate longer than a working day
+ * (overnight printing off) keeps its place: it starts at the next opening time and is marked tooLong.
+ * `unschedulable` stays empty; it is kept for callers that read it.
  */
 export function schedulePrinter(
   s: Settings,
@@ -98,15 +116,15 @@ export function schedulePrinter(
 
   for (const job of queue) {
     const ready = new Date(t.getTime() + s.changeoverMin * 60000);
-    let start: Date;
+    let start: Date, tooLong = false;
     try {
       start = nextStart(s, ready, job.minutes);
     } catch {
-      unschedulable.push(job);
-      continue;
+      start = nextOpen(s, ready);
+      tooLong = true;
     }
     const end = new Date(start.getTime() + job.minutes * 60000);
-    slots.push({ job, start, end, current: false });
+    slots.push({ job, start, end, current: false, ...(tooLong ? { tooLong } : {}) });
     t = end;
   }
   return { slots, unschedulable };

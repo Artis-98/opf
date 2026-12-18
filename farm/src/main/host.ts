@@ -51,7 +51,7 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
     const { data, live } = farm.view(), now = new Date();
     return { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, printers: Object.fromEntries(data.printers.map(p => [p.id,
       schedulePrinter(data.settings, live[p.id], data.current[p.id], data.queues[p.id] ?? [], now).slots.map(slot => ({
-        jobId: slot.job.id, start: slot.start.toISOString(), end: slot.end.toISOString(), current: slot.current,
+        jobId: slot.job.id, start: slot.start.toISOString(), end: slot.end.toISOString(), current: slot.current, ...(slot.tooLong ? { tooLong: true } : {}),
       })),
     ])) };
   };

@@ -21,7 +21,7 @@ export function schedule(snap: Snapshot, id: string, now: Date): Slot[] {
     const jobs = [...(snap.data.queues[id] ?? []), ...(snap.data.current[id] ? [snap.data.current[id]!] : [])];
     return shared.flatMap(slot => {
       const job = jobs.find(j => j.id === slot.jobId);
-      return job ? [{ job, start: new Date(slot.start), end: new Date(slot.end), current: slot.current }] : [];
+      return job ? [{ job, start: new Date(slot.start), end: new Date(slot.end), current: slot.current, tooLong: slot.tooLong }] : [];
     });
   }
   return schedulePrinter(snap.data.settings, snap.live[id], snap.data.current[id], snap.data.queues[id] ?? [], now).slots;
