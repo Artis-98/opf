@@ -1,0 +1,16 @@
+configuration:
+  access_code:
+    name: Farm access code
+    description: At least 16 characters. Used by OPF PCs connecting over your local network.
+  timezone:
+    name: Workshop timezone
+    description: For example Europe/Riga. Working hours and Timeline use this timezone.
+  notify_services:
+    name: Phone notification services
+    description: Add the mobile_app_… service for each phone that should receive print alerts. Find names in Developer tools → Actions. Leave empty for Home Assistant notifications only.
+  persistent_notifications:
+    name: Home Assistant notifications
+    description: Show finished, stopped, failed, paused and sustained offline alerts in Home Assistant.
+  publish_sensors:
+    name: Printer dashboard sensors
+    description: Publish status, progress, minutes remaining and queue count for dashboards and automations.

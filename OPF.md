@@ -73,6 +73,12 @@ publishes the host's snapshot to both embedded tabs and leaves its saved local
 printer drivers disconnected. `network.json` in the user's data directory
 stores local/host/client mode. Home Assistant can run the same headless server
 through the app in `home-assistant/opf_server/`, with persistent `/data` storage.
+Its separate ingress listener accepts only Supervisor's gateway, authenticates
+the local farm request and streams the page and live updates through Home
+Assistant. The headless server publishes printer sensors and notifications
+through Supervisor's Core API proxy. Timeline snapshots carry the host's queue
+predictions and timezone so a remote browser does not reschedule work in its
+own timezone.
 
 The page talks to the slicer with `window.wx.postMessage(JSON.stringify(message))`:
 

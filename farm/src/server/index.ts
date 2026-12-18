@@ -12,6 +12,8 @@ import { saveFarmConnection } from "../main/farm-network";
 import { join } from "node:path";
 import { makeDriverFactory } from "../main/drivers";
 import { startHost, type Host } from "../main/host";
+import { startIngress } from "../main/ha-ingress";
+import { startHomeAssistant } from "../main/home-assistant";
 
 const dataDir = process.env.OPF_DATA ?? join(homedir(), ".opf");
 const lan = process.argv.includes("--lan");
@@ -26,8 +28,18 @@ host = startHost({
 const { port } = host.farm.settings.api;
 console.log(`OPF is running. Farm: http://127.0.0.1:${port}/  (data in ${dataDir})`);
 if (lan) console.log(`Shared farm is available on port ${port}. Use the configured farm access code to connect.`);
+const ha = process.env.OPF_HA_ENABLED === "1";
+const stopIngress = ha ? startIngress(8099, port, host.farm.settings.api.token) : undefined;
+const assistant = ha && process.env.SUPERVISOR_TOKEN ? startHomeAssistant(host, {
+  token: process.env.SUPERVISOR_TOKEN,
+  services: JSON.parse(process.env.OPF_HA_NOTIFY_SERVICES || "[]") as string[],
+  persistent: process.env.OPF_HA_PERSISTENT !== "false",
+  sensors: process.env.OPF_HA_SENSORS !== "false",
+  offlineSeconds: 60,
+}) : undefined;
 
 const stop = () => {
+  stopIngress?.(); assistant?.stop();
   host?.shutdown();
   process.exit(0);
 };

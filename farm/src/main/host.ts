@@ -42,9 +42,21 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
   const runtimeId = randomBytes(12).toString("hex");
   const listeners = new Set<(snapshot: Snapshot) => void>();
   let remote: RemoteFarm | undefined;
-  const snapshot = (): Snapshot => remote ? { ...remote.snapshot(), slicer } : { ...farm.snapshot(), connection: { mode: network.mode, address: "", connected: true } };
+  const snapshot = (): Snapshot => {
+    if (remote) return { ...remote.snapshot(), slicer };
+    const snap = farm.snapshot(), now = new Date();
+    return { ...snap, connection: { mode: network.mode, address: "", connected: true },
+      timeline: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, printers: Object.fromEntries(snap.data.printers.map(p => [p.id,
+        schedulePrinter(snap.data.settings, snap.live[p.id], snap.data.current[p.id], snap.data.queues[p.id] ?? [], now).slots.map(slot => ({
+          jobId: slot.job.id, start: slot.start.toISOString(), end: slot.end.toISOString(), current: slot.current,
+        })),
+      ])) },
+    };
+  };
   const emit = () => { const s = snapshot(); for (const cb of listeners) cb(s); };
   const subscribe = (cb: (snapshot: Snapshot) => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
+  // Idle printers need fresh queue predictions too, including in an ingress browser.
+  const heartbeat = setInterval(emit, 30_000);
   farm.subscribe(emit);
   if (network.mode === "client") {
     farm.updateSettings({ api: { ...farm.settings.api, enabled: true } });
@@ -131,6 +143,7 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
     runAction,
     slicer: () => slicer,
     shutdown() {
+      clearInterval(heartbeat);
       remote?.stop();
       stopInboxSource();
       stopApi(api);

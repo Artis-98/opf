@@ -183,7 +183,7 @@ function Shell() {
   };
 
   return (
-    <div className={`app ${embedded ? "embedded" : ""}`}>
+    <div className={`app ${embedded ? "embedded" : ""} ${snap.connection?.mode === "client" ? "shared-client" : ""}`}>
       {restarting && <div className="opf-restarting" role="status"><span className="opf-spinner large" /><h2>Restarting OPF…</h2><p>Your farm will reconnect automatically.</p></div>}
       <header className={`topbar ${embedded ? "embedded" : ""}`}>
         {!embedded && (

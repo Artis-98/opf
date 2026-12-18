@@ -12,6 +12,10 @@ try { new Intl.DateTimeFormat("en", { timeZone: timezone }).format(); }
 catch { throw new Error("Choose a valid timezone, for example Europe/Riga, in the app configuration."); }
 process.env.TZ = timezone;
 process.env.OPF_DATA = dataDir;
+process.env.OPF_HA_ENABLED = "1";
+process.env.OPF_HA_NOTIFY_SERVICES = JSON.stringify(options.notify_services || []);
+process.env.OPF_HA_PERSISTENT = String(options.persistent_notifications !== false);
+process.env.OPF_HA_SENSORS = String(options.publish_sensors !== false);
 
 const farmFile = path.join(dataDir, "farm.json");
 const farm = fs.existsSync(farmFile) ? JSON.parse(fs.readFileSync(farmFile, "utf8")) : { version: 1, printers: [], settings: {} };

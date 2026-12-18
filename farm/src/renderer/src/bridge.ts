@@ -64,7 +64,8 @@ function browserDemo(): OpfApi {
  */
 function httpBridge(): OpfApi {
   // Keeps ?token=… from the page's address, for opening the farm from another device.
-  const api = (p: string) => `${location.origin}/api/v1/ui/${p}${location.search}`;
+  // Relative URLs retain Home Assistant's authenticated ingress prefix.
+  const api = (p: string) => new URL(`./api/v1/ui/${p}${location.search}`, location.href).href;
   const get = async <T,>(p: string, fallback: T): Promise<T> => {
     try {
       const r = await fetch(api(p));

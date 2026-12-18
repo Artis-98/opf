@@ -25,13 +25,16 @@ jobs:
       - name: Test startup, authentication and persistent shared queue
         run: |
           mkdir -p /tmp/opf-data
-          printf '%s' '{"access_code":"ci-test-access-code","timezone":"Europe/Riga"}' > /tmp/opf-data/options.json
-          docker run -d --name opf -p 7878:7878 -v /tmp/opf-data:/data opf-server:test
+          printf '%s' '{"access_code":"ci-test-access-code","timezone":"Europe/Riga","notify_services":["mobile_app_ci_phone"]}' > /tmp/opf-data/options.json
+          docker network create --subnet=172.30.32.0/24 --gateway=172.30.32.1 opf-ha-test
+          docker run -d --name supervisor --network opf-ha-test --ip 172.30.32.2 -p 18099:80 -v "$PWD/home-assistant/opf_server/test-supervisor.cjs:/test.cjs:ro" node:22-alpine node /test.cjs
+          docker run -d --name opf --network opf-ha-test --ip 172.30.32.3 -e SUPERVISOR_TOKEN=ci-supervisor-token -p 7878:7878 -p 8099:8099 -v /tmp/opf-data:/data opf-server:test
           for attempt in $(seq 1 60); do
             curl --fail --silent -H 'Authorization: Bearer ci-test-access-code' http://127.0.0.1:7878/api/v1/ui/snapshot > /tmp/snapshot.json && break
             sleep 2
           done
           node home-assistant/opf_server/smoke-test.cjs
+          node home-assistant/opf_server/test-ingress.cjs
           docker restart opf
           for attempt in $(seq 1 60); do
             curl --fail --silent -H 'Authorization: Bearer ci-test-access-code' http://127.0.0.1:7878/api/v1/ui/snapshot > /tmp/snapshot.json && break

@@ -1,6 +1,5 @@
 import { useFarm, useNow } from "../state";
 import { displayStatus, schedule, STATUS_LABEL } from "./Farm";
-import { inWorkingHours } from "../../../core/schedule";
 import { clock, dayName } from "../format";
 import { printerPicture } from "../components/PrinterArt";
 
@@ -12,8 +11,14 @@ export function TimelineView({ onPick }: { onPick: (id: string) => void }) {
   const { snap } = useFarm();
   const now = useNow(30_000);
   const s = snap.data.settings;
-  const t0 = new Date(now);
-  t0.setMinutes(0, 0, 0);
+  const timeZone = snap.timeline?.timeZone;
+  const t0 = new Date(Math.floor(now.getTime() / 3600000) * 3600000);
+  const hour = (date: Date) => Number(date.toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }));
+  const working = (date: Date) => {
+    if (s.workEnd <= s.workStart) return true;
+    const day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(dayName(date, timeZone));
+    return (s.workDays || "1111111").padEnd(7, "1")[day] === "1" && hour(date) >= s.workStart && hour(date) < s.workEnd;
+  };
   const W = HOURS * PXH;
   const x = (d: Date) => ((d.getTime() - t0.getTime()) / 3_600_000) * PXH;
 
@@ -21,7 +26,7 @@ export function TimelineView({ onPick }: { onPick: (id: string) => void }) {
   const closed: { l: number; w: number }[] = [];
   for (let h = 0; h < HOURS; h++) {
     const d = new Date(t0.getTime() + h * 3_600_000);
-    if (!inWorkingHours(s, d)) {
+    if (!working(d)) {
       const last = closed[closed.length - 1];
       if (last && last.l + last.w === h * PXH) last.w += PXH;
       else closed.push({ l: h * PXH, w: PXH });
@@ -33,6 +38,7 @@ export function TimelineView({ onPick }: { onPick: (id: string) => void }) {
     <div className="tl">
       <div className="tl-head">
         <h2>Timeline</h2>
+        {timeZone && <span className="muted">Workshop time · {timeZone}</span>}
         <span className="muted">Next 48 hours, every printer. Prints run unattended{s.overnightOk ? " through the night" : " only until closing"}; the next plate waits for someone to clear the bed ({String(s.workStart).padStart(2, "0")}:00–{String(s.workEnd).padStart(2, "0")}:00).</span>
         <div className="legend">
           <span><i className="sw" style={{ background: "var(--accent)" }} />Printing</span>
@@ -47,8 +53,8 @@ export function TimelineView({ onPick }: { onPick: (id: string) => void }) {
             <div className="tl-label"><span>Printer</span></div>
             <div className="tl-track">
               {ticks.map((d, i) => (
-                <span key={i} className={`tick ${d.getHours() < 2 ? "day" : ""}`} style={{ left: i * 2 * PXH }}>
-                  {d.getHours() < 2 ? `${dayName(d)} ` : ""}{String(d.getHours()).padStart(2, "0")}:00
+                <span key={i} className={`tick ${hour(d) < 2 ? "day" : ""}`} style={{ left: i * 2 * PXH }}>
+                  {hour(d) < 2 ? `${dayName(d, timeZone)} ` : ""}{d.toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" })}
                 </span>
               ))}
             </div>
@@ -75,8 +81,8 @@ export function TimelineView({ onPick }: { onPick: (id: string) => void }) {
                     const cls = sl.current ? (st === "error" ? "err" : st === "paused" ? "paused" : "cur") : "next";
                     return (
                       <button key={sl.job.id} className={`blk ${cls}`} style={{ left: l, width: Math.max(4, r - l - 2) }} onClick={() => onPick(p.id)}
-                        title={`${sl.job.name} · ${clock(sl.start, now)} → ${clock(sl.end, now)}`}>
-                        {sl.job.name}<small>{clock(sl.end, now)}</small>
+                        title={`${sl.job.name} · ${clock(sl.start, now, timeZone)} → ${clock(sl.end, now, timeZone)}`}>
+                        {sl.job.name}<small>{clock(sl.end, now, timeZone)}</small>
                       </button>
                     );
                   })}

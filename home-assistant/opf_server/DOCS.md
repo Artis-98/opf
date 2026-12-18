@@ -8,13 +8,61 @@
 3. In its **Configuration**, set `access_code` to a private code of at least
    16 characters and `timezone` to your local timezone, for example
    `Europe/Riga`. The timezone determines the working-hours schedule.
-4. Start it and enable **Start on boot** and **Watchdog**. Open **Web UI**,
-   enter the same code, and check that the farm opens.
+4. Start it and enable **Start on boot**, **Watchdog** and **Show in sidebar**.
+   Open **Web UI** or **OPF** in the sidebar. Home Assistant signs you in.
 
 The server stores its printers, files, queues and history in the app's `/data`
 folder. Include OPF Server in Home Assistant backups. The PCs do not have to
 stay on. Home Assistant and the printers must remain on the same reachable
 network. Keep port 7878 on your trusted local network.
+
+## Check the farm from anywhere
+
+Open your usual remote Home Assistant address or the Home Assistant phone
+app, sign in, and choose **OPF** in its sidebar. **Farm** shows your printers,
+progress and queues; **Timeline** shows the next 48 hours. The timeline scrolls
+sideways on phones. Home Assistant's authenticated ingress carries the page,
+API and live updates. No separate OPF port forwarding or farm code is needed
+for this view. Only expose your normal Home Assistant remote access.
+Timeline uses the server's schedule and displays the workshop timezone, even
+when your phone is in another timezone. Keep the app's `timezone` setting correct.
+
+The LAN address and access code are still used by desktop OPF PCs. A direct
+LAN browser connection asks for that code. Ingress port 8099 accepts only
+Supervisor's gateway; its headers cannot grant access from another machine.
+
+## Notifications and dashboard sensors
+
+Persistent Home Assistant notifications are on by default. To receive phone
+alerts, install/register the Home Assistant Companion App on your phone, then
+set **notify_services** in OPF Server's configuration, for example:
+
+```yaml
+notify_services:
+  - mobile_app_your_phone
+persistent_notifications: true
+publish_sensors: true
+```
+
+Find the exact name in **Developer tools → Actions**, under `notify.mobile_app_…`.
+The `notify.` prefix is optional. Only listed phones receive alerts. Save and
+restart OPF Server after changing these options.
+
+OPF reports finished, stopped, failed and paused prints. It waits 60 seconds
+before alerting about a printer going offline, so brief disconnects stay quiet.
+Printers already offline when the server starts are not announced. Undelivered
+alerts retry while the server is running; they are not stored across restarts.
+
+With **publish_sensors** enabled, search **Developer tools → States** for `opf_`
+or a printer's name. Every printer has status, progress (%), remaining minutes
+and queue-count sensors, which can be added to dashboard cards and used in
+automations. These are service-published state entities, without a separate
+HACS integration/device registry entry. They return when OPF Server starts.
+Printer access codes and API credentials are excluded from sensor attributes.
+
+The app requires Home Assistant Core API access to publish sensors and call
+notification actions. It uses Supervisor's app token internally; you do not
+need to paste a Home Assistant password or long-lived token into OPF.
 
 ## Connect your OPF PCs
 
