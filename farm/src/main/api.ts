@@ -33,6 +33,7 @@ import type { Snapshot, SnapshotUpdate } from "../core/types";
 import type { FarmConnectionInfo, FarmConnectionConfig } from "../preload/api";
 import { findFarms, type RemoteFarm } from "./farm-network";
 import { MAX_TRANSFER, type FarmManifest } from "./farm-transfer";
+import { Cameras } from "./camera";
 import type { Change, UpdateState } from "./updater";
 
 export interface ServerOptions {
@@ -307,6 +308,7 @@ export function nameForPlate(sent: string | null, parts: string[] | undefined): 
 export function startApi(farm: FarmService, opts: ServerOptions): Server | null {
   const { api } = farm.settings;
   if (!api.enabled) return null;
+  const cameras = new Cameras();
   const host = opts.host ?? "127.0.0.1";
 
   const server = createServer(async (req, res) => {
@@ -395,6 +397,13 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
         if (fil && req.method === "GET") {
           const found = loadedFilaments(farm, decodeURIComponent(fil[1]));
           return found ? send(res, 200, { ok: true, value: found }) : send(res, 404, { ok: false, error: "That printer is no longer in OPF." });
+        }
+        // A printer's camera, live (Farm card camera button).
+        const cam = /^printers\/([^/]+)\/camera$/.exec(what);
+        if (cam && req.method === "GET") {
+          const printer = farm.view().data.printers.find((p) => p.id === decodeURIComponent(cam[1]));
+          if (!printer) return send(res, 404, { ok: false, error: "That printer is no longer in OPF." });
+          return cameras.watch(printer, req, res);
         }
         const project = /^plates\/([^/]+)\/project$/.exec(what);
         if (project && req.method === "GET") {
@@ -512,6 +521,7 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
     }
   });
   server.on("error", (e) => console.error(`OPF could not listen on ${host}:${api.port}:`, e.message));
+  server.on("close", () => cameras.shutdown());
   server.listen(api.port, host);
   return server;
 }

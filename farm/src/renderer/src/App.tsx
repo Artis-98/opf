@@ -130,8 +130,12 @@ function Shell() {
   const count = (s: string) => sts.filter((x) => x === s).length;
   const attention = sts.filter((s) => s === "error" || s === "finished" || s === "paused").length;
 
+  // Plates are made in OPF Slicer. A plain browser (Home Assistant, a phone) has no slicer: no Prepare there.
+  const canPrepare = !!window.opf || opf.isDemo;
+
   const addPlate = (printerId: string) => {
     const printer = snap.data.printers.find((p) => p.id === printerId);
+    if (!embedded && !canPrepare) return toast("Add plates in OPF Slicer on your PC.");
     if (embedded && printer) {
       toSlicer({ command: "opf_new_plate", printer: printerId, name: printer.name, machine: machineProfile(printer) });
       return;
@@ -151,6 +155,7 @@ function Shell() {
     const hasIt = (id: string) => want.filaments.length > 0 && matchFilaments(want, live[id]).every((m) => m.slot);
     const selected = sel ? candidates.find((p) => p.id === sel) : undefined;
     const best = (selected && hasIt(selected.id) ? selected : undefined) ?? candidates.find((p) => hasIt(p.id)) ?? selected ?? candidates[0] ?? snap.data.printers[0];
+    if (!embedded && !canPrepare) return toast("Prepare this in OPF Slicer on your PC.");
     if (embedded && best) {
       // OPF Slicer's Prepare tab does the plate: a new one for this printer.
       setSel(best.id);
@@ -191,7 +196,7 @@ function Shell() {
             <div className="brand">{Icon.logo}OPF</div>
             <button className={`mode ${view === "farm" ? "on" : ""}`} onClick={() => setView("farm")}>{Icon.farm}Farm</button>
             <button className={`mode ${view === "timeline" ? "on" : ""}`} onClick={() => setView("timeline")}>{Icon.timeline}Timeline</button>
-            <button className={`mode ${view === "prepare" ? "on" : ""}`} onClick={() => setView("prepare")}>{Icon.prepare}Prepare</button>
+            {canPrepare && <button className={`mode ${view === "prepare" ? "on" : ""}`} onClick={() => setView("prepare")}>{Icon.prepare}Prepare</button>}
           </>
         )}
         <div className="summary">

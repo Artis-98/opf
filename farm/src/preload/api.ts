@@ -48,6 +48,8 @@ export interface OpfApi {
   configureFarm?(config: FarmConnectionConfig & { copyFarm?: boolean }): Promise<Result<null>>;
   /** Shared farms on the local network, found by asking every neighbour (a few seconds). */
   findFarms?(): Promise<FoundFarm[]>;
+  /** The address of a printer's live camera (an MJPEG stream an <img> shows), where the page can show it. */
+  cameraUrl?(printerId: string): string;
   snapshot(): Promise<Snapshot>;
   act(name: string, ...args: unknown[]): Promise<Result<unknown>>;
   onUpdate(cb: (s: Snapshot) => void): () => void;
