@@ -106,6 +106,7 @@ function httpBridge(): OpfApi {
       return await r.json() as Result<null>;
     },
     findFarms: () => get<FoundFarm[]>("find-farms", []),
+    cameraUrl: (id) => { const u = new URL(api(`printers/${encodeURIComponent(id)}/camera`)); u.searchParams.set("t", String(Date.now())); return u.href; },
     updateState: () => get<UpdateInfo | null>("update", null),
     discover: () => get<FoundPrinter[]>("discover", []),
     onUpdateReady: (cb) => {

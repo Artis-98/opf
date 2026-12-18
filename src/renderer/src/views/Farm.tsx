@@ -242,6 +242,11 @@ function PrinterCard({ printer: p, now, on, faded, editing, over, dragging, onCl
   const last = slots[slots.length - 1];
   const nextJob = queue[0];
   const nextMissing = nextJob && live && st !== "offline" ? matchFilaments(nextJob, live).some((m) => !m.slot) : false;
+  // The camera, live in the card while switched on; it switches itself off after 10 minutes.
+  const canWatch = !!opf.cameraUrl && p.driver === "bambu";
+  const [cam, setCam] = useState<string | null>(null);
+  useEffect(() => { if (!cam) return; const t = setTimeout(() => setCam(null), 10 * 60_000); return () => clearTimeout(t); }, [cam]);
+  const toggleCam = (e: React.SyntheticEvent) => { e.stopPropagation(); setCam(cam ? null : opf.cameraUrl!(p.id)); };
 
   let time: React.ReactNode, sub: string, word = true, prog = 0;
   const jobName = cur?.name ?? live?.jobName ?? "Print";
@@ -281,7 +286,12 @@ function PrinterCard({ printer: p, now, on, faded, editing, over, dragging, onCl
       onClick={onClick} draggable={editing} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }} onDragEnd={onDragEnd} {...drop}
       aria-pressed={on} aria-label={`${p.name}, ${STATUS_LABEL[st]}`}>
       <div className="pc-top"><span className="pc-name">{p.name}</span><span className="pill">{STATUS_LABEL[st]}</span></div>
-      <div className="pc-vis"><PrinterArt printer={p} live={live} job={cur} /></div>
+      <div className={`pc-vis ${cam ? "cam" : ""}`}>
+        {cam ? <img className="pc-feed" src={cam} alt={`${p.name} camera`} onError={() => setCam(null)} /> : <PrinterArt printer={p} live={live} job={cur} />}
+        {canWatch && <span role="button" tabIndex={0} className={`pc-cam ${cam ? "on" : ""}`} title={cam ? "Stop the camera" : "Show the camera (stops by itself after 10 minutes)"}
+          aria-label={cam ? "Stop the camera" : "Show the camera"} onClick={toggleCam} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleCam(e); }}>{Icon.camera}</span>}
+        {cam && <span className="pc-live">Live</span>}
+      </div>
       <div className={`pc-time ${word ? "word" : ""}`}>{time}</div>
       <div className="pc-sub">{sub}</div>
       <div className="bar"><i style={{ width: `${(prog * 100).toFixed(1)}%` }} /></div>
