@@ -1,3 +1,8 @@
+# 0.2.12
+
+- Copying a PC's farm here sends the files one at a time: every printer, the
+  full queue and all past prints with their files, with no size limit.
+
 # 0.2.10
 
 - OPF PCs find this server on the network by themselves: Settings → Shared
