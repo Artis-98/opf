@@ -1,3 +1,8 @@
+# 0.2.10
+
+- OPF PCs find this server on the network by themselves: Settings → Shared
+  farm lists it as Home Assistant with a Connect button.
+
 # 0.2.6
 
 - Start without setup: on the first start OPF makes the farm access code and
