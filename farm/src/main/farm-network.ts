@@ -23,7 +23,8 @@ export function farmAddress(value: string): string {
 
 /** What a farm tells anyone on the network who asks (GET /api/v1/hello), so other PCs can find it. Nothing secret. */
 export function farmHello(mode: FarmConnectionConfig["mode"]) {
-  return { opf: true, mode, name: hostname(), kind: process.env.OPF_HA_ENABLED === "1" ? "home-assistant" : "pc" };
+  // transfer-files: takes a copied farm file by file (0.2.12), with no size limit.
+  return { opf: true, mode, name: hostname(), kind: process.env.OPF_HA_ENABLED === "1" ? "home-assistant" : "pc", features: ["transfer-files"] };
 }
 
 /**

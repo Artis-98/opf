@@ -11,7 +11,8 @@ import { schedulePrinter } from "../core/schedule";
 import type { DriverFactory } from "../core/driver";
 import { randomBytes } from "node:crypto";
 import { RemoteFarm, readFarmConnection, connectionInfo, saveFarmConnection, farmAddress, farmHello } from "./farm-network";
-import { exportFarm, importFarm } from "./farm-transfer";
+import { exportFarm, importFarm, importTransferredFarm, planFarmTransfer, receiveTransferFile } from "./farm-transfer";
+import { readFileSync } from "node:fs";
 import type { FarmConnectionConfig } from "../preload/api";
 import type { Snapshot, SnapshotUpdate } from "../core/types";
 import type { SlicerInfo } from "../core/types";
@@ -92,15 +93,30 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
         await check.check();
         if (input.copyFarm) {
           if (network.mode === "client") throw new Error("Copy the farm from its current host, not from a connected client.");
-          const bytes = exportFarm(farm.snapshot().data);
-          const response = await (await check.fetch("/api/v1/ui/farm-transfer", { method: "POST", body: Buffer.from(bytes), headers: { "Content-Type": "application/zip" }, signal: AbortSignal.timeout(15 * 60_000) })).json() as Result<unknown>;
-          if (!response.ok) throw new Error(response.error);
+          await sendFarm(check);
         }
       }
       saveFarmConnection(opts.dataDir, config);
       setTimeout(() => opts.onConnectionChange?.(), 400);
     },
   };
+
+  /** Copies this farm to an empty shared farm: file by file when it can take that (0.2.12), else in one archive. */
+  async function sendFarm(to: RemoteFarm) {
+    const answer = async (r: Response) => { const v = await r.json() as Result<unknown>; if (!v.ok) throw new Error(v.error); };
+    // A server from before 0.2.12 has no hello, or answers it with its web page.
+    const hello = await to.fetch("/api/v1/hello").then(r => r.json() as Promise<{ features?: string[] }>).catch(() => null);
+    if (!hello?.features?.includes("transfer-files")) {
+      const bytes = exportFarm(farm.snapshot().data);
+      return answer(await to.fetch("/api/v1/ui/farm-transfer", { method: "POST", body: Buffer.from(bytes), headers: { "Content-Type": "application/zip" }, signal: AbortSignal.timeout(15 * 60_000) }));
+    }
+    const { manifest, files } = planFarmTransfer(farm.snapshot().data);
+    const id = randomBytes(16).toString("hex");
+    for (const f of files) {
+      await answer(await to.fetch(`/api/v1/ui/farm-transfer/file?id=${id}&name=${encodeURIComponent(f.entry)}`, { method: "POST", body: readFileSync(f.path), headers: { "Content-Type": "application/octet-stream" }, signal: AbortSignal.timeout(10 * 60_000) }));
+    }
+    await answer(await to.fetch("/api/v1/ui/farm-transfer", { method: "POST", body: JSON.stringify({ id, ...manifest }), headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(5 * 60_000) }));
+  }
 
   const uiRoot = opts.uiRoot && existsSync(join(opts.uiRoot, "index.html")) ? opts.uiRoot : null;
   const serve = () => {
@@ -110,6 +126,13 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
       importFarm: network.mode === "host" ? archive => {
         const imported = importFarm(archive, farm.snapshot().data, join(opts.dataDir, "uploads"));
         try { farm.replaceData(imported.data); saver.flush(); } catch (e) { imported.cleanup(); throw e; }
+      } : undefined,
+      transfer: network.mode === "host" ? {
+        receive: (id, entry, body) => receiveTransferFile(join(opts.dataDir, "uploads"), id, entry, body, farm.view().data),
+        finish: (id, manifest) => {
+          const imported = importTransferredFarm(id, manifest, farm.snapshot().data, join(opts.dataDir, "uploads"));
+          try { farm.replaceData(imported.data); saver.flush(); } catch (e) { imported.cleanup(); throw e; }
+        },
       } : undefined,
     });
   };
