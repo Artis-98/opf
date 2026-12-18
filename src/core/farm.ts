@@ -324,12 +324,14 @@ export class FarmService {
     return j ?? null;
   }
 
-  transfer(printerId: string, index: number, toPrinterId: string, position: "end" | "next" = "end") {
+  /** A queued plate to another printer: at the end, next, or at a place in its queue (dragged on the Timeline). */
+  transfer(printerId: string, index: number, toPrinterId: string, position: "end" | "next" | number = "end") {
     const q = this.queue(printerId), to = this.queue(toPrinterId);
     if (q[index]) this.checkFits(q[index], toPrinterId);
     const [j] = q.splice(index, 1);
     if (!j) return;
     if (position === "next") to.unshift(j);
+    else if (typeof position === "number") to.splice(Math.max(0, Math.min(to.length, position)), 0, j);
     else to.push(j);
     this.changed(true);
   }

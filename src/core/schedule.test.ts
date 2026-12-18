@@ -77,9 +77,10 @@ describe("schedulePrinter", () => {
     expect(slots[0].end).toEqual(at(14, 10, 30));
   });
 
-  it("lists plates that can never fit instead of inventing a date", () => {
+  it("keeps a plate longer than the working day in its place, marked, starting at opening time", () => {
     const { slots, unschedulable } = schedulePrinter({ ...S, overnightOk: false }, emptyLive("idle"), null, [job(60, "ok"), job(14 * 60, "huge")], at(14, 10));
-    expect(slots.map((s) => s.job.id)).toEqual(["ok"]);
-    expect(unschedulable.map((j) => j.id)).toEqual(["huge"]);
+    expect(slots.map((s) => [s.job.id, !!s.tooLong])).toEqual([["ok", false], ["huge", true]]);
+    expect(unschedulable).toEqual([]);
+    expect(slots[1].start.getTime()).toBeGreaterThanOrEqual(slots[0].end.getTime());
   });
 });
