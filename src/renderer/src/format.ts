@@ -19,13 +19,18 @@ export function hms(sec: number | null | undefined): string {
 }
 
 /** "16:42" today, "Thu 09:40" on another day. */
-export function clock(d: Date | null | undefined, now = new Date()): string {
+export function clock(d: Date | null | undefined, now = new Date(), timeZone?: string): string {
   if (!d) return "–";
+  if (timeZone) {
+    const hm = d.toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleDateString("en", { timeZone }) === now.toLocaleDateString("en", { timeZone }) ? hm : `${dayName(d, timeZone)} ${hm}`;
+  }
   const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   return d.toDateString() === now.toDateString() ? hm : `${DAY[d.getDay()]} ${hm}`;
 }
 
-export function dayName(d: Date): string {
+export function dayName(d: Date, timeZone?: string): string {
+  if (timeZone) return d.toLocaleDateString("en", { timeZone, weekday: "short" });
   return DAY[d.getDay()];
 }
 

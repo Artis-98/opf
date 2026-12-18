@@ -55,6 +55,8 @@ describe("shared farm connections", () => {
     expect((await response.json() as { ok: boolean }).ok).toBe(true);
     await until(() => b.host.snapshot().data.queues[id]?.length === 1);
     expect(main.host.snapshot().data.queues[id][0].name).toBe("bracket");
+    expect(b.host.snapshot().timeline?.printers[id][0].jobId).toBe("j");
+    expect(b.host.snapshot().timeline?.timeZone).toBe(main.host.snapshot().timeline?.timeZone);
     expect(a.host.farm.snapshot().data.queues[id]).toHaveLength(0);
     expect((await (await fetch(a.url + "/api/v1/ui/network")).json() as FarmConnectionInfo).mode).toBe("client");
     expect(b.host.snapshot().connection?.mode).toBe("client");

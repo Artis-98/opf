@@ -1,4 +1,4 @@
-import { useMemo, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useState, type DragEvent } from "react";
 import { useFarm, useNow } from "../state";
 import { opf } from "../bridge";
 import { schedulePrinter, type Slot } from "../../../core/schedule";
@@ -14,6 +14,14 @@ export { displayStatus, STATUS_LABEL } from "../../../core/status";
 import { displayStatus, STATUS_LABEL } from "../../../core/status";
 
 export function schedule(snap: Snapshot, id: string, now: Date): Slot[] {
+  const shared = snap.timeline?.printers[id];
+  if (shared) {
+    const jobs = [...(snap.data.queues[id] ?? []), ...(snap.data.current[id] ? [snap.data.current[id]!] : [])];
+    return shared.flatMap(slot => {
+      const job = jobs.find(j => j.id === slot.jobId);
+      return job ? [{ job, start: new Date(slot.start), end: new Date(slot.end), current: slot.current }] : [];
+    });
+  }
   return schedulePrinter(snap.data.settings, snap.live[id], snap.data.current[id], snap.data.queues[id] ?? [], now).slots;
 }
 
@@ -42,6 +50,9 @@ export function FarmView(props: FarmProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [editing, setEditing] = useState(false);
   const now = useNow();
+  useEffect(() => {
+    if (props.sel && window.matchMedia("(max-width: 720px)").matches) document.getElementById("printer-details")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [props.sel]);
 
   if (!snap.data.printers.length) return <Welcome onAdd={() => props.onAddPrinter()} />;
 
@@ -49,7 +60,7 @@ export function FarmView(props: FarmProps) {
     <div className="farm">
       <Sidebar filter={filter} setFilter={setFilter} onPrepareInbox={props.onPrepareInbox} now={now} />
       <Floor {...props} filter={filter} editing={editing} setEditing={setEditing} now={now} />
-      <aside className="insp">
+      <aside id="printer-details" className="insp">
         {props.sel && snap.data.printers.some((p) => p.id === props.sel)
           ? <Inspector key={props.sel} id={props.sel} now={now} onAddPlate={props.onAddPlate} onEdit={props.onEditPrinter} onEditPlate={props.onEditPlate} flash={props.flash} />
           : <NothingSelected setSel={props.setSel} now={now} />}
