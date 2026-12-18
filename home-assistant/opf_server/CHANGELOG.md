@@ -1,3 +1,7 @@
+# 0.3.0
+
+- OPF 0.3.0: matches the OPF 0.3.0 desktop app (farm printers in Prepare, Home tab, one update button).
+
 # 0.2.15
 
 - Klipper printers through Moonraker, including the Snapmaker U1, Voron and Creality K1.
