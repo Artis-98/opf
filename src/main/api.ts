@@ -32,7 +32,7 @@ import { discoverPrinters } from "./discover";
 import type { Snapshot, SnapshotUpdate } from "../core/types";
 import type { FarmConnectionInfo, FarmConnectionConfig } from "../preload/api";
 import { findFarms, type RemoteFarm } from "./farm-network";
-import { MAX_TRANSFER } from "./farm-transfer";
+import { MAX_TRANSFER, type FarmManifest } from "./farm-transfer";
 import type { Change, UpdateState } from "./updater";
 
 export interface ServerOptions {
@@ -53,6 +53,8 @@ export interface ServerOptions {
   remote?: RemoteFarm;
   network?: { info(): FarmConnectionInfo; configure(config: FarmConnectionConfig & { copyFarm?: boolean }): Promise<void> };
   importFarm?: (archive: Uint8Array) => void;
+  /** Copying a farm here file by file: each file, then the farm (a shared farm that is still empty). */
+  transfer?: { receive(id: string, entry: string, body: AsyncIterable<Uint8Array>): Promise<void>; finish(id: string, manifest: FarmManifest): void };
   /** GET /api/v1/hello: what this farm tells other PCs looking for shared farms. */
   hello?: () => object;
 }
@@ -339,6 +341,19 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
         if (!local) return send(res, 401, { error: "Access code required" });
         opts.remote.proxy(req, res); return;
       }
+      // Copying a farm here, one file at a time (any size, straight to disk), then the farm itself.
+      if (url.pathname === "/api/v1/ui/farm-transfer/file" && req.method === "POST") {
+        if (!local || !opts.transfer) return send(res, 403, { ok: false, error: "Farm transfer is unavailable." });
+        await opts.transfer.receive(url.searchParams.get("id") ?? "", url.searchParams.get("name") ?? "", req);
+        return send(res, 200, { ok: true, value: null });
+      }
+      if (url.pathname === "/api/v1/ui/farm-transfer" && req.method === "POST" && (req.headers["content-type"] ?? "").startsWith("application/json")) {
+        if (!local || !opts.transfer) return send(res, 403, { ok: false, error: "Farm transfer is unavailable." });
+        const b = await readJson(req) as { id?: string } & FarmManifest;
+        opts.transfer.finish(String(b.id ?? ""), { data: b.data, paths: b.paths });
+        return send(res, 200, { ok: true, value: null });
+      }
+      // One archive, from OPF before 0.2.12.
       if (url.pathname === "/api/v1/ui/farm-transfer" && req.method === "POST") {
         if (!local || !opts.importFarm) return send(res, 403, { ok: false, error: "Farm transfer is unavailable." });
         const chunks: Buffer[] = []; let size = 0;

@@ -11,7 +11,7 @@ export function ingressHandler(farmPort: number, token: string) {
     if (!isSupervisor(req)) { res.writeHead(403); res.end("Open OPF through Home Assistant."); return; }
     const url = new URL(req.url ?? "/", "http://localhost");
     // These controls belong to the desktop computer, and network info contains its access code.
-    if (["/api/v1/ui/network", "/api/v1/ui/restart", "/api/v1/ui/farm-transfer"].includes(url.pathname)) {
+    if (["/api/v1/ui/network", "/api/v1/ui/restart", "/api/v1/ui/farm-transfer", "/api/v1/ui/farm-transfer/file"].includes(url.pathname)) {
       res.writeHead(403); res.end("Configure the server in Home Assistant's app settings."); return;
     }
     url.searchParams.delete("token");

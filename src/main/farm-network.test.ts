@@ -138,6 +138,29 @@ describe("copying an existing farm to an empty server", () => {
     expect(existsSync(path)).toBe(true);
     expect(() => importFarm(exportFarm(source), uploaded.data, dir())).toThrow(/already has work/);
   });
+  it("copies a PC's farm to a shared farm file by file, with every file whatever the size", async () => {
+    const main = await setup("host");
+    const d = dir(), file = (name: string, kb: number) => { const p = join(d, name); writeFileSync(p, Buffer.alloc(kb * 1024, name.length)); return p; };
+    const farm = emptyFarm();
+    farm.printers = [{ id: "p", name: "Mirdza", model: "A1", driver: "simulator" }];
+    farm.queues.p = [{ ...job(), id: "q", file: file("queued.gcode.3mf", 400), project: file("queued.3mf", 200) }];
+    farm.history = [
+      { printerId: "p", endedAt: 2, outcome: "done", job: { ...job(), id: "h1", file: file("old.gcode.3mf", 600) } },
+      { printerId: "p", endedAt: 1, outcome: "done", job: { ...job(), id: "h2", file: join(d, "deleted.gcode.3mf") } },
+    ];
+    const pc = await setup("local", "", "pc-token", farm);
+    await pc.host.connection.configure({ mode: "client", address: main.url, token: "test-access-code", copyFarm: true });
+    const copied = main.host.snapshot().data;
+    expect(copied.printers.map(p => p.name)).toEqual(["Mirdza"]);
+    expect(readFileSync(copied.queues.p[0].file!).length).toBe(400 * 1024);
+    expect(readFileSync(copied.queues.p[0].project!).length).toBe(200 * 1024);
+    expect(readFileSync(copied.history[0].job.file!).length).toBe(600 * 1024);
+    expect(copied.history[1].job.file).toBeNull();
+    expect(copied.settings.api.token).toBe("test-access-code");
+    // Only into an empty farm: a second copy is refused, and the first stays.
+    await expect(pc.host.connection.configure({ mode: "client", address: main.url, token: "test-access-code", copyFarm: true })).rejects.toThrow(/already has work/);
+    expect(main.host.snapshot().data.queues.p).toHaveLength(1);
+  });
   it("refuses missing queued files and archives with path traversal", () => {
     const data = emptyFarm(); data.queues.p = [{ ...job(), file: join(dir(), "missing.gcode") }];
     expect(() => exportFarm(data)).toThrow(/missing/);
