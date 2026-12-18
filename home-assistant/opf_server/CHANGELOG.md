@@ -1,3 +1,7 @@
+# 0.2.14
+
+- Printer cameras live from the Farm cards (Bambu Lab), stopping by themselves after 10 minutes. The page shows only Farm and Timeline.
+
 # 0.2.12
 
 - Copying a PC's farm here sends the files one at a time: every printer, the
