@@ -216,7 +216,7 @@ function Shell() {
       <div style={{ minHeight: 0 }}>
         {view === "farm" && (!snap.connection || snap.connection.connected || snap.data.printers.length > 0) && (
           <FarmView sel={sel} setSel={setSel} onAddPlate={addPlate} onPrepareInbox={prepareInbox} onEditPlate={editPlate} flash={flash}
-            onAddPrinter={(place) => setPrinterDialog({ id: null, place })} onEditPrinter={(id) => setPrinterDialog({ id })} />
+            onAddPrinter={(place) => setPrinterDialog({ id: null, place })} onEditPrinter={(id) => setPrinterDialog({ id })} onOpenSettings={() => setSettingsOpen(true)} />
         )}
         {view === "timeline" && <TimelineView onPick={(id) => { setSel(id); if (!embedded) setView("farm"); }} />}
         {view === "prepare" && (

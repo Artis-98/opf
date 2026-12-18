@@ -1,8 +1,26 @@
 import { useEffect, useState } from "react";
 import { opf } from "../bridge";
-import type { FarmConnectionInfo } from "../../../preload/api";
+import type { FarmConnectionInfo, FoundFarm } from "../../../preload/api";
+
+/** How a found farm is called: Home Assistant, or the PC's name. */
+export function farmLabel(f: FoundFarm): string {
+  return f.kind === "home-assistant" ? "Home Assistant" : f.name ?? "OPF farm";
+}
+
+/** The shared farms on this PC's network; searched once when shown, and again on request. */
+export function useFoundFarms(): { found: FoundFarm[] | null; search(): void } {
+  const [found, setFound] = useState<FoundFarm[] | null>(null);
+  const search = () => {
+    if (!opf.findFarms) return setFound([]);
+    setFound(null);
+    void opf.findFarms().then(setFound, () => setFound([]));
+  };
+  useEffect(search, []);
+  return { found, search };
+}
 
 export function FarmConnection() {
+  const { found, search } = useFoundFarms();
   const [info, setInfo] = useState<FarmConnectionInfo | null>(null);
   const [client, setClient] = useState(false);
   const [share, setShare] = useState(false);
@@ -41,6 +59,20 @@ export function FarmConnection() {
     <div className="section-title">Shared farm</div>
     {error && <div className="banner err" role="alert">{error}</div>}
     {info && <>
+      {opf.findFarms && <div className="fg found-farms">
+        <label>Shared farms on your network</label>
+        {found === null && <p className="help muted"><span className="opf-spinner" /> Searching your network…</p>}
+        {found?.length === 0 && <p className="help muted">None found. <button type="button" className="btn ghost" onClick={search}>Search again</button></p>}
+        {found?.map(f => <div key={f.address} className="found-farm">
+          <span><b>{farmLabel(f)}</b> <span className="muted">{f.address}</span></span>
+          {info.mode === "client" && info.address === f.address
+            ? <span className="muted">Connected</span>
+            : <button type="button" className="btn" disabled={busy} onClick={() => {
+              setClient(true); setAddress(f.address); setToken("");
+              setTimeout(() => document.getElementById("farm-access-code")?.focus(), 0);
+            }}>Connect</button>}
+        </div>)}
+      </div>}
       <label className="check"><input type="radio" name="farm-location" checked={!client} disabled={busy} onChange={() => setClient(false)} />Use the farm on this computer</label>
       {!client && <>
         <label className="check"><input type="checkbox" checked={share} disabled={busy} onChange={e => setShare(e.target.checked)} />Share this farm on the local network</label>

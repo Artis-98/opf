@@ -8,6 +8,7 @@ import { PRINT_OPTIONS, printOptions, printOptionsFor } from "../../../core/prin
 import type { InboxItem, PlateJob, PrinterConfig, PrinterStatus, Snapshot } from "../../../core/types";
 import { PlateThumb, PrinterArt, printerPicture } from "../components/PrinterArt";
 import { Icon } from "../components/icons";
+import { farmLabel, useFoundFarms } from "../components/FarmConnection";
 import { clock, dur, hms, shortDate } from "../format";
 
 export { displayStatus, STATUS_LABEL } from "../../../core/status";
@@ -43,6 +44,8 @@ export interface FarmProps {
   onEditPlate?: (job: PlateJob) => void;
   /** A plate to point out for a moment (just sent from OPF Slicer). */
   flash?: string | null;
+  /** Opens Settings, where Shared farm connects this PC to a farm found on the network. */
+  onOpenSettings?: () => void;
 }
 
 export function FarmView(props: FarmProps) {
@@ -54,7 +57,7 @@ export function FarmView(props: FarmProps) {
     if (props.sel && window.matchMedia("(max-width: 720px)").matches) document.getElementById("printer-details")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [props.sel]);
 
-  if (!snap.data.printers.length) return <Welcome onAdd={() => props.onAddPrinter()} />;
+  if (!snap.data.printers.length) return <Welcome onAdd={() => props.onAddPrinter()} onOpenSettings={props.onOpenSettings} />;
 
   return (
     <div className="farm">
@@ -69,11 +72,18 @@ export function FarmView(props: FarmProps) {
   );
 }
 
-function Welcome({ onAdd }: { onAdd: () => void }) {
+function Welcome({ onAdd, onOpenSettings }: { onAdd: () => void; onOpenSettings?: () => void }) {
   const { snap, toast } = useFarm();
   const shared = !!snap.connection && snap.connection.mode !== "local";
+  // A new PC on a network that already has a shared farm: offer it before setting up printers again.
+  const { found } = useFoundFarms();
+  const farm = !shared && found?.[0];
   return (
     <div className="welcome">
+      {farm && <div className="found-farm-banner" role="status">
+        <span>Shared farm found on your network: <b>{farmLabel(farm)}</b> <span className="muted">{farm.address}</span></span>
+        {onOpenSettings && <button className="btn pri" onClick={onOpenSettings}>Connect to it</button>}
+      </div>}
       <h2>Add your first printer</h2>
       <p>Add your printers here and put them on shelves the way they stand in your workshop. Each one is set up in Prepare too, with its own printer profile, so you add a printer once. Bambu Lab printers connect over your local network with their IP address, serial number and LAN access code; Anycubic printers with their IP address in LAN mode.</p>
       <div className="row">
