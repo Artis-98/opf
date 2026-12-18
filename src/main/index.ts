@@ -160,19 +160,26 @@ function watchForUpdates(): Updates {
   if (fromGit) changesSinceLastRun(root, join(userData, "version.json")).then((c) => (whatsNew = c), () => {});
 
   /** Installed: a small farm update first (downloaded right away), otherwise a newer installer. */
+  let releaseCheckedAt = 0;
   const checkInstalled = async (): Promise<UpdateState | null> => {
     const m = await checkFarmUpdate(running, __OPF_DEPS__, userData).catch(() => null);
     if (m) {
       const update = { behind: Math.max(1, m.changes.length), changes: m.changes.length ? m.changes : [{ subject: `OPF farm ${m.version}`, body: "" }] };
-      publish({ ...update, downloading: true });
-      try {
-        if (readState(userData)?.version !== m.version) await installFarmUpdate(m, userData, running);
-      } catch (e) {
-        publish(null);
-        throw e;
+      // Already downloaded: the button stays as it is, no "downloading" again every few minutes.
+      if (readState(userData)?.version !== m.version) {
+        publish({ ...update, downloading: true });
+        try {
+          await installFarmUpdate(m, userData, running);
+        } catch (e) {
+          publish(null);
+          throw e;
+        }
       }
       return { ...update, ready: true };
     }
+    // GitHub's API allows 60 questions an hour per address, shared by every PC there: the installer once an hour.
+    if (state?.download || Date.now() - releaseCheckedAt < 60 * 60_000) return state;
+    releaseCheckedAt = Date.now();
     return checkForRelease(app.getVersion());
   };
   let looking: Promise<boolean> | null = null;
@@ -185,8 +192,9 @@ function watchForUpdates(): Updates {
       () => false, // offline: try again later
     ).finally(() => (looking = null)));
   setTimeout(check, 15_000);
-  // Installed copies: every hour, and soon after the PC wakes up, so a farm update is not half a day late.
-  setInterval(check, fromGit ? 3 * 60_000 : 60 * 60_000);
+  // Every 3 minutes, installed or run from git, so the update button next to the version shows soon after
+  // an update is published; and soon after the PC wakes up.
+  setInterval(check, 3 * 60_000);
   powerMonitor.on("resume", () => setTimeout(check, 30_000));
   return hooks;
 }
