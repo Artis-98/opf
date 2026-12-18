@@ -38,14 +38,14 @@ function SlicerAddress({ url }: { url: string }) {
 const MODELS = [
   "Bambu Lab X1 Carbon", "Bambu Lab X1E", "Bambu Lab P1S", "Bambu Lab P1P", "Bambu Lab P2S", "Bambu Lab A1", "Bambu Lab A1 mini",
   "Bambu Lab H2D", "Bambu Lab H2S", "Anycubic Kobra 3 Max", "Anycubic Kobra 3", "Anycubic Kobra 3 V2", "Anycubic Kobra S1",
-  "Anycubic Kobra S1 Max", "Prusa MK4S", "Prusa Core One", "Prusa XL", "Voron 2.4 350", "Creality K1",
+  "Anycubic Kobra S1 Max", "Snapmaker U1", "Prusa MK4S", "Prusa Core One", "Prusa XL", "Voron 2.4 350", "Creality K1",
 ];
 
 const DRIVERS: { kind: DriverKind; label: string; ready: boolean }[] = [
   { kind: "bambu", label: "Bambu Lab, local network", ready: true },
   { kind: "anycubic", label: "Anycubic Kobra 3 / S1, local network (LAN mode)", ready: true },
   { kind: "simulator", label: "Simulated printer (for trying OPF)", ready: true },
-  { kind: "moonraker", label: "Klipper / Moonraker (coming)", ready: false },
+  { kind: "moonraker", label: "Klipper (Moonraker), local network: Snapmaker U1, Voron, Creality K1…", ready: true },
   { kind: "prusalink", label: "PrusaLink (coming)", ready: false },
   { kind: "octoprint", label: "OctoPrint (coming)", ready: false },
 ];
@@ -54,6 +54,7 @@ const DRIVERS: { kind: DriverKind; label: string; ready: boolean }[] = [
 function forModel(model: string): Partial<Omit<PrinterConfig, "id">> {
   if (model.startsWith("Anycubic ")) return { driver: "anycubic", enclosed: /S1/.test(model) };
   if (model.startsWith("Bambu Lab ")) return { driver: "bambu", enclosed: !/ A1( mini)?$/.test(model) };
+  if (/^(Snapmaker U1|Voron|Creality K1)/.test(model)) return { driver: "moonraker", enclosed: /Voron|K1/.test(model) };
   return {};
 }
 
@@ -102,6 +103,7 @@ export function PrinterDialog({ id, place, onClose, onSaved }: { id: string | nu
     if (!f.model.trim() && f.driver !== "simulator") return toast("Choose the printer's model.", true);
     if (f.driver === "bambu" && (!f.host?.trim() || !f.serial?.trim() || !f.accessCode?.trim())) return toast("A Bambu printer needs its IP address, serial number and access code.", true);
     if (f.driver === "anycubic" && !f.host?.trim()) return toast("An Anycubic printer needs its IP address.", true);
+    if (f.driver === "moonraker" && !f.host?.trim()) return toast("A Klipper printer needs its IP address.", true);
     const clean = { ...f, name, model: f.model.trim(), host: f.host?.trim(), serial: f.serial?.trim().toUpperCase(), accessCode: f.accessCode?.trim(), slicing: slicing.machine && slicing.process && slicing.filaments.length ? slicing : null };
     if (existing) {
       await act("updatePrinter", existing.id, clean);
@@ -183,6 +185,14 @@ export function PrinterDialog({ id, place, onClose, onSaved }: { id: string | nu
       {f.driver === "anycubic" && (
         <div className="fg"><label htmlFor="p-host">IP address</label><input id="p-host" className="input mono" placeholder="192.168.1.42" value={f.host ?? ""} onChange={(e) => set("host", e.target.value)} />
           <span className="help">On the printer, turn on LAN mode in its network settings, and read its IP address there. LAN mode disconnects it from the Anycubic app and cloud. OPF reads status, the ACE colours and starts, pauses and stops prints; starting prints is new, so watch the first one.</span>
+        </div>
+      )}
+      {f.driver === "moonraker" && (
+        <div className="fg2">
+          <div className="fg"><label htmlFor="p-host">IP address</label><input id="p-host" className="input mono" placeholder="192.168.1.42" value={f.host ?? ""} onChange={(e) => set("host", e.target.value)} /></div>
+          <div className="fg"><label htmlFor="p-key">Moonraker API key</label><input id="p-key" className="input mono" placeholder="only if Moonraker asks for one" value={f.apiKey ?? ""} onChange={(e) => set("apiKey", e.target.value)} />
+            <span className="help">The address you open Mainsail or Fluidd with. OPF talks to Moonraker on port 7125: it reads the printer, starts, pauses and stops plates. Klipper does not know what is on the spool, so OPF does not check colours.</span>
+          </div>
         </div>
       )}
       <label className="check"><input type="checkbox" checked={f.enclosed !== false} onChange={(e) => set("enclosed", e.target.checked)} />Enclosed printer</label>
