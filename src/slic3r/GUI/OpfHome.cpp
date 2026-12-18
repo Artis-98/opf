@@ -56,12 +56,18 @@ bool is_model_file(const wxString& url)
 
 OpfHome::OpfHome(wxWindow* parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize)
 {
-    SetBackgroundColour(*wxWHITE);
+    // Orca's palette, light or dark; every panel gets its colour before its widgets are made.
+    const bool     dark      = wxGetApp().dark_mode();
+    const wxColour page_bg   = dark ? wxColour("#2D2D31") : *wxWHITE;
+    const wxColour menu_bg   = dark ? wxColour("#242428") : wxColour("#F7F7F7");
+    const wxColour text      = dark ? wxColour("#EFEFF0") : wxColour("#262E30");
+    const wxColour text_soft = dark ? wxColour("#9A9A9F") : wxColour("#6B6B6B");
+    SetBackgroundColour(page_bg);
     auto* main = new wxBoxSizer(wxHORIZONTAL);
 
     // The menu on the left, as in Bambu Studio's Home.
     auto* menu       = new wxPanel(this);
-    menu->SetBackgroundColour(wxColour("#F7F7F7"));
+    menu->SetBackgroundColour(menu_bg);
     auto* menu_sizer = new wxBoxSizer(wxVERTICAL);
     auto  item       = [&](const wxString& label, Page page) {
         auto* b = new Button(menu, label);
@@ -73,7 +79,8 @@ OpfHome::OpfHome(wxWindow* parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition
     m_menu_recent     = item(_L("Recently opened"), Page::Recent);
     auto* online_head = new wxStaticText(menu, wxID_ANY, _L("Online models"));
     online_head->SetFont(Label::Body_12);
-    online_head->SetForegroundColour(wxColour("#6B6B6B"));
+    online_head->SetBackgroundColour(menu_bg);
+    online_head->SetForegroundColour(text_soft);
     menu_sizer->Add(online_head, 0, wxLEFT | wxTOP, FromDIP(16));
     m_menu_makerworld = item("MakerWorld", Page::MakerWorld);
     m_menu_printables = item("Printables", Page::Printables);
@@ -82,13 +89,16 @@ OpfHome::OpfHome(wxWindow* parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition
     main->Add(menu, 0, wxEXPAND);
 
     m_book = new wxSimplebook(this);
+    m_book->SetBackgroundColour(page_bg);
 
     // Recently opened: the projects from File > Recent projects, newest first.
     m_recent = new wxPanel(m_book);
-    m_recent->SetBackgroundColour(*wxWHITE);
+    m_recent->SetBackgroundColour(page_bg);
     auto* recent_sizer = new wxBoxSizer(wxVERTICAL);
     auto* recent_title = new wxStaticText(m_recent, wxID_ANY, _L("Recently opened"));
     recent_title->SetFont(Label::Head_16);
+    recent_title->SetBackgroundColour(page_bg);
+    recent_title->SetForegroundColour(text);
     recent_sizer->Add(recent_title, 0, wxALL, FromDIP(20));
     m_recent_list = new wxBoxSizer(wxVERTICAL);
     recent_sizer->Add(m_recent_list, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(20));
@@ -97,12 +107,12 @@ OpfHome::OpfHome(wxWindow* parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition
 
     // Online models: back, forward, refresh and one search bar for both sites, over the site itself.
     m_online = new wxPanel(m_book);
-    m_online->SetBackgroundColour(*wxWHITE);
+    m_online->SetBackgroundColour(page_bg);
     auto* online_sizer = new wxBoxSizer(wxVERTICAL);
     auto* bar          = new wxBoxSizer(wxHORIZONTAL);
     auto  control      = [&](const char* icon, const wxString& tip) {
         auto* b = new ScalableButton(m_online, wxID_ANY, icon, wxEmptyString, wxDefaultSize, wxDefaultPosition, wxBU_EXACTFIT | wxNO_BORDER, true);
-        b->SetBackgroundColour(*wxWHITE);
+        b->SetBackgroundColour(page_bg);
         b->SetToolTip(tip);
         bar->Add(b, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(12));
         return b;
@@ -134,7 +144,6 @@ OpfHome::OpfHome(wxWindow* parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition
     main->Add(m_book, 1, wxEXPAND);
     SetSizer(main);
     show_page(Page::Recent);
-    wxGetApp().UpdateDarkUIWin(this);
 }
 
 OpfHome::~OpfHome()
@@ -199,8 +208,12 @@ void OpfHome::fill_recent()
         });
         m_recent_list->Add(b, 0, wxEXPAND | wxBOTTOM, FromDIP(6));
     }
-    if (count == 0)
-        m_recent_list->Add(new wxStaticText(m_recent, wxID_ANY, _L("Projects you open show here.")), 0, wxTOP, FromDIP(4));
+    if (count == 0) {
+        auto* none = new wxStaticText(m_recent, wxID_ANY, _L("Projects you open show here."));
+        none->SetBackgroundColour(m_recent->GetBackgroundColour());
+        none->SetForegroundColour(wxGetApp().dark_mode() ? wxColour("#9A9A9F") : wxColour("#6B6B6B"));
+        m_recent_list->Add(none, 0, wxTOP, FromDIP(4));
+    }
     m_recent->Layout();
     m_recent->Thaw();
 }
