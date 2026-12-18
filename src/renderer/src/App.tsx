@@ -203,6 +203,13 @@ function Shell() {
             </button>
           )}
           {update?.runningVersion && <span className="chip hide-md" title={`Installed OPF ${update.installedVersion}; running farm ${update.runningVersion}`}>Farm {update.runningVersion}</span>}
+          {snap.connection && snap.connection.mode !== "local" && (
+            <button className={`chip shared ${snap.connection.connected ? "" : "off"}`} onClick={() => setSettingsOpen(true)}
+              title={snap.connection.mode === "host" ? "This farm is shared on your network. Settings → Shared farm"
+                : snap.connection.connected ? `Connected to the shared farm at ${snap.connection.address}` : snap.connection.error}>
+              <span className="dot" />{snap.connection.mode === "client" && !snap.connection.connected ? "Shared farm offline" : "Shared farm"}
+            </button>
+          )}
           {opf.isDemo && <span className="chip demo">Demo · simulated printers</span>}
           <span className="chip"><b>{count("printing") + count("preparing")}</b>printing</span>
           <span className="chip hide-md"><b>{count("idle")}</b>idle</span>
@@ -212,7 +219,8 @@ function Shell() {
           <button className="icon-btn" title="Settings" aria-label="Settings" onClick={() => setSettingsOpen(true)}>{Icon.settings}</button>
         </div>
       </header>
-      {snap.connection?.mode === "client" && <div className={`banner ${snap.connection.connected ? "" : "err"}`} role="status">{snap.connection.connected ? `Connected to shared farm · ${snap.connection.address}` : snap.connection.error}</div>}
+      {/* Connected: the Shared farm chip says so. Lost: this says what is wrong, as well as the chip turning red. */}
+      {snap.connection?.mode === "client" && !snap.connection.connected && <div className="banner err" role="status">{snap.connection.error}</div>}
       <div style={{ minHeight: 0 }}>
         {view === "farm" && (!snap.connection || snap.connection.connected || snap.data.printers.length > 0) && (
           <FarmView sel={sel} setSel={setSel} onAddPlate={addPlate} onPrepareInbox={prepareInbox} onEditPlate={editPlate} flash={flash}
