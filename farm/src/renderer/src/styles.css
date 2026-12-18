@@ -406,3 +406,10 @@ button.slot-empty:hover { border-color: var(--grey); color: var(--fg-2); }
 .found-farms .help { display: flex; align-items: center; gap: 8px; }
 .found-farm { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
 .found-farm-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 10px; text-align: left; }
+
+/* Shared farm, next to the farm version: green while connected or sharing, red when the shared farm is lost. */
+.chip.shared { background: var(--accent-soft); color: var(--accent); font-weight: 600; cursor: pointer; }
+.chip.shared .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.chip.shared.off { background: var(--err-soft); color: var(--err); }
+.chip.shared.off .dot { background: var(--err); box-shadow: 0 0 0 3px var(--err-soft); }
+.chip.shared:hover { filter: brightness(1.08); }
