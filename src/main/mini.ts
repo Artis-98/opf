@@ -18,10 +18,8 @@ export interface MiniOptions {
   preload: string;
   /** The window's page: the dev server's address, or the built index.html. */
   page: { url?: string; file: string };
-  /** The full OPF: OPF Slicer when it is known, otherwise OPF's farm window. */
+  /** The full OPF: OPF Slicer when it is known, otherwise the farm page in the browser. */
   openFull(): void;
-  /** OPF's own farm window. */
-  openWindow(): void;
   /** Whether OPF Slicer is known, to say "Open OPF Slicer" in the menu. */
   hasSlicer(): boolean;
   /** OPF's own updates, for Check for updates and Restart to update in the menu. */
@@ -160,7 +158,6 @@ export function startMini(farm: Pick<FarmService, "snapshot" | "subscribe">, opt
   function menu() {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: opts.hasSlicer() ? "Open OPF Slicer" : "Open OPF", click: opts.openFull },
-      ...(opts.hasSlicer() ? [{ label: "Open the farm window", click: opts.openWindow }] : []),
       { label: "Show the farm", click: showPopup },
       { type: "separator" },
       ...updateItem(),
