@@ -422,3 +422,10 @@ button.slot-empty:hover { border-color: var(--grey); color: var(--fg-2); }
 .pc-cam:hover { opacity: 1; color: var(--fg); }
 .pc-cam.on { top: 6px; left: 6px; background: var(--accent); color: var(--accent-ink); opacity: 1; }
 .pc-live { position: absolute; top: 8px; right: 8px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; color: #fff; background: var(--err); }
+
+/* Queue folder: the Inbox button and the order picker. */
+.qf-btn { margin: 4px 0 8px; }
+.qf-list { display: grid; gap: 8px; }
+.qf-order { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.qf-order.waiting { opacity: 0.6; cursor: default; }
+.qf-name { font-weight: 600; color: var(--fg); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }

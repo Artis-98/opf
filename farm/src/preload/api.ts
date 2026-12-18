@@ -50,6 +50,15 @@ export interface OpfApi {
   findFarms?(): Promise<FoundFarm[]>;
   /** The address of a printer's live camera (an MJPEG stream an <img> shows), where the page can show it. */
   cameraUrl?(printerId: string): string;
+  /** This PC's queue folder and the orders in it (see src/main/queue-folder.ts). */
+  queueFolder?(): Promise<{ folder: string | null; orders: FolderOrder[]; error?: string }>;
+  setQueueFolder?(folder: string | null): Promise<void>;
+  /** Brings orders from the queue folder into the Inbox; how many parts came in. */
+  importOrders?(ids: string[]): Promise<number>;
+  /** A native folder picker, where this PC's OPF has one. */
+  pickFolder?(): Promise<string | null>;
+  /** Opens model files on this PC in OPF Slicer's Prepare. */
+  openInSlicer?(files: string[]): Promise<void>;
   snapshot(): Promise<Snapshot>;
   act(name: string, ...args: unknown[]): Promise<Result<unknown>>;
   onUpdate(cb: (s: Snapshot) => void): () => void;
@@ -77,6 +86,13 @@ export interface FarmConnectionConfig {
   mode: "local" | "host" | "client";
   address: string;
   token: string;
+}
+
+/** An order found in this PC's queue folder. */
+export interface FolderOrder {
+  id: string; folder: string; name: string; ref: string | null; notes: string | null; due: string | null;
+  parts: { path: string; name: string; qty: number; material: string | null; color: string | null }[];
+  imported: boolean; ready: boolean;
 }
 
 /** A shared farm another PC or Home Assistant offers on the local network. */

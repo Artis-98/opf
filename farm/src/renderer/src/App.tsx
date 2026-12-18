@@ -162,6 +162,13 @@ function Shell() {
       // OPF Slicer's Prepare tab does the plate: a new one for this printer.
       setSel(best.id);
       toSlicer({ command: "opf_new_plate", printer: best.id, name: best.name, machine: machineProfile(best) });
+      // A model from this PC's queue folder: into the new plate, once Prepare has it ready.
+      if (item.localFile && opf.openInSlicer) {
+        const file = item.localFile;
+        setTimeout(() => void opf.openInSlicer!([file]).catch((e) => toast((e as Error).message, true)), 1500);
+        toast(`Opening ${item.name} in Prepare. Make ${item.qty > 1 ? `${item.qty} of them, ` : ""}then Send to ${best.name}.`);
+        return;
+      }
       toast(`Add ${item.name}${item.qty > 1 ? ` ×${item.qty}` : ""} to the plate in Prepare, then Send to ${best.name}.`);
       return;
     }

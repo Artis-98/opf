@@ -4,7 +4,7 @@
 
 import { demoFactory, demoFarm } from "../../core/demo";
 import { FarmService } from "../../core/farm";
-import type { Change, OpfApi, Result, UpdateInfo, FarmConnectionInfo, FoundFarm } from "../../preload/api";
+import type { Change, OpfApi, Result, UpdateInfo, FarmConnectionInfo, FoundFarm, FolderOrder } from "../../preload/api";
 import type { FoundPrinter } from "../../core/types";
 
 declare global {
@@ -66,6 +66,13 @@ function httpBridge(): OpfApi {
   // Keeps ?token=… from the page's address, for opening the farm from another device.
   // Relative URLs retain Home Assistant's authenticated ingress prefix.
   const api = (p: string) => new URL(`./api/v1/ui/${p}${location.search}`, location.href).href;
+  /** This PC's own things (never forwarded to a shared farm). */
+  const local = async (p: string, body: unknown): Promise<unknown> => {
+    const r = await fetch(api(`local/${p}`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const v = await r.json().catch(() => null) as Result<unknown> | null;
+    if (!v?.ok) throw new Error(v && !v.ok ? v.error : "This works in OPF on this computer.");
+    return v.value;
+  };
   const get = async <T,>(p: string, fallback: T): Promise<T> => {
     try {
       const r = await fetch(api(p));
@@ -106,6 +113,15 @@ function httpBridge(): OpfApi {
       return await r.json() as Result<null>;
     },
     findFarms: () => get<FoundFarm[]>("find-farms", []),
+    queueFolder: async () => {
+      const r = await fetch(api("local/queue-folder"));
+      if (!r.ok) throw new Error("The queue folder is set in OPF on the PC that has it.");
+      return await r.json() as { folder: string | null; orders: FolderOrder[]; error?: string };
+    },
+    setQueueFolder: async (folder) => { await local("queue-folder", { folder }); },
+    importOrders: async (ids) => (await local("queue-folder/import", { ids })) as number,
+    pickFolder: async () => (await local("pick-folder", {})) as string | null,
+    openInSlicer: async (files) => { await local("open-in-slicer", { files }); },
     cameraUrl: (id) => { const u = new URL(api(`printers/${encodeURIComponent(id)}/camera`)); u.searchParams.set("t", String(Date.now())); return u.href; },
     updateState: () => get<UpdateInfo | null>("update", null),
     discover: () => get<FoundPrinter[]>("discover", []),

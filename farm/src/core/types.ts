@@ -155,6 +155,9 @@ export interface InboxItem {
   notes: string | null;
   source: string;
   receivedAt: number;
+  /** A model file from a queue folder: its path on the PC that brought it in (localPc), which can open it in OPF Slicer. */
+  localFile?: string | null;
+  localPc?: string | null;
 }
 
 export interface Settings {
