@@ -9,6 +9,7 @@ import { join } from "node:path";
 import type { FarmService } from "../core/farm";
 import { farmNews, farmSummary, statuses, type FarmNews } from "../core/status";
 import type { PrinterStatus, Snapshot } from "../core/types";
+import type { UpdateState } from "./updater";
 
 export interface MiniOptions {
   icon: string;
@@ -23,6 +24,13 @@ export interface MiniOptions {
   openWindow(): void;
   /** Whether OPF Slicer is known, to say "Open OPF Slicer" in the menu. */
   hasSlicer(): boolean;
+  /** OPF's own updates, for Check for updates and Restart to update in the menu. */
+  updates?: {
+    state(): UpdateState;
+    checkNow(): Promise<boolean>;
+    restart(): void;
+    onChange(cb: () => void): void;
+  };
 }
 
 export interface Mini {
@@ -121,12 +129,41 @@ export function startMini(farm: Pick<FarmService, "snapshot" | "subscribe">, opt
     } catch { /* the menu still offers it */ }
   }
 
+  // Check for updates, or what it found: the farm window's "Update ready · Restart", for when no window is open.
+  let checking = false;
+  function updateItem(): Electron.MenuItemConstructorOptions[] {
+    const u = opts.updates;
+    if (!u) return [];
+    const s = u.state();
+    if (checking) return [{ label: "Checking for updates…", enabled: false }];
+    if (s.downloading) return [{ label: "Downloading an update…", enabled: false }];
+    if (s.ready || (s.behind > 0 && !s.download)) return [{ label: "Restart to update", click: () => u.restart() }];
+    if (s.download) return [{ label: "Download the new OPF…", click: () => u.restart() }];
+    return [{ label: "Check for updates", click: () => void checkNow() }];
+  }
+  async function checkNow() {
+    const u = opts.updates!;
+    checking = true;
+    menu();
+    const reached = await u.checkNow();
+    checking = false;
+    menu();
+    const s = u.state();
+    // Asked for, so shown even in quiet hours.
+    const say = (title: string, body: string) => notify({ printerId: "", title, body }, false);
+    if (!reached) say("Could not check for updates", "OPF could not reach GitHub. It looks again every hour.");
+    else if (s.ready || s.downloading || (s.behind > 0 && !s.download)) say("An OPF update is ready", "Right-click OPF's icon and choose Restart to update. The printers carry on printing.");
+    else if (s.download) say("A new OPF is out", "Right-click OPF's icon and choose Download the new OPF.");
+    else say("OPF is up to date", `Farm ${s.runningVersion ?? app.getVersion()}.`);
+  }
+
   function menu() {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: opts.hasSlicer() ? "Open OPF Slicer" : "Open OPF", click: opts.openFull },
       ...(opts.hasSlicer() ? [{ label: "Open the farm window", click: opts.openWindow }] : []),
       { label: "Show the farm", click: showPopup },
       { type: "separator" },
+      ...updateItem(),
       ...(canStartWithSystem
         ? [{ label: process.platform === "darwin" ? "Start OPF when the Mac starts" : "Start OPF with Windows", type: "checkbox" as const, checked: startsWithSystem(), click: (i: Electron.MenuItem) => setStartsWithSystem(i.checked) }]
         : []),
@@ -134,13 +171,14 @@ export function startMini(farm: Pick<FarmService, "snapshot" | "subscribe">, opt
     ]));
   }
   menu();
+  opts.updates?.onChange(menu);
   tray.on("click", togglePopup);
   tray.on("balloon-click", showPopup);
 
-  function notify(news: FarmNews) {
+  function notify(news: FarmNews, quiet = true) {
     // Windows shows the tray icon's own notifications without OPF being installed.
     if (process.platform === "win32") {
-      tray.displayBalloon({ title: news.title, content: news.body, iconType: "custom", icon: nativeImage.createFromPath(opts.icon), respectQuietTime: true });
+      tray.displayBalloon({ title: news.title, content: news.body, iconType: "custom", icon: nativeImage.createFromPath(opts.icon), respectQuietTime: quiet });
     } else if (Notification.isSupported()) {
       const n = new Notification({ title: news.title, body: news.body, icon: opts.icon });
       n.on("click", showPopup);
