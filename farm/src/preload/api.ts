@@ -36,6 +36,8 @@ export interface UpdateInfo {
   changes: Change[];
   /** An installed OPF: the page with the new version's installer. restart() opens it. */
   download?: string;
+  /** A new installer, downloaded: restart() closes OPF, installs it and opens OPF again. */
+  installer?: string;
   ready?: boolean;
   downloading?: boolean;
   runningVersion?: string;

@@ -226,6 +226,8 @@ private:
     // BBS
     wxColor m_color;
     bool    m_sync_badge{false};
+    // OPF: the farm printers at the top of the printer list, by item index: their farm ids.
+    std::map<int, std::string> m_opf_items;
 };
 
 

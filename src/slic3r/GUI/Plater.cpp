@@ -3914,6 +3914,13 @@ void Sidebar::update_all_preset_comboboxes()
     p_mainframe->m_tabpanel->SetSelection(p_mainframe->m_tabpanel->GetSelection());
 }
 
+// OPF
+void Sidebar::update_printer_combo()
+{
+    if (p->combo_printer)
+        p->combo_printer->update();
+}
+
 void Sidebar::update_presets(Preset::Type preset_type)
 {
     PresetBundle &preset_bundle = *wxGetApp().preset_bundle;

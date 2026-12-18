@@ -1555,6 +1555,10 @@ void MainFrame::init_tabpanel() {
     m_timeline_page = new LazyPage<FarmPanel>(m_tabpanel, TAB_ID_TIMELINE, 70, [](wxWindow* parent) { return new FarmPanel(parent, "timeline"); });
     m_lazy_pages.push_back(m_timeline_page);
     m_tabpanel->AddPage(TAB_ID_TIMELINE, m_timeline_page, _L("Timeline"), "tab_timeline_active");
+    // OPF: Home, the house first on the tab bar, as in Bambu Studio. Put in front of Farm, which stays the start page.
+    m_opf_home_page = new LazyPage<OpfHome>(m_tabpanel, TAB_ID_OPF_HOME, 30);
+    m_lazy_pages.push_back(m_opf_home_page);
+    m_tabpanel->InsertPage(0, TAB_ID_OPF_HOME, m_opf_home_page, "", "tab_home_active");
 
     m_project_page = new LazyPage<ProjectPanel>(m_tabpanel, TAB_ID_PROJECT, 60);
     m_lazy_pages.push_back(m_project_page);

@@ -8,7 +8,10 @@
 // commit messages.
 
 import { execFile, spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { join } from "node:path";
 
 export interface Change {
@@ -22,6 +25,11 @@ export interface UpdateState {
   changes: Change[];
   /** A new installer: the page to download it from. */
   download?: string;
+  /** A newer installer on GitHub (Windows): where to download it, and its size. */
+  installerUrl?: string;
+  installerSize?: number;
+  /** That installer, downloaded: Restart closes OPF, installs it and opens OPF again. */
+  installer?: string;
   /** An installed copy has downloaded a small farm update (farm-update.ts): Restart runs it. */
   ready?: boolean;
   downloading?: boolean;
@@ -50,11 +58,47 @@ export async function checkForRelease(current: string, repo = "Artis-98/opf"): P
     signal: AbortSignal.timeout(20_000),
   });
   if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
-  const release = (await r.json()) as { tag_name?: string; body?: string | null };
+  const release = (await r.json()) as { tag_name?: string; body?: string | null; assets?: { name?: string; browser_download_url?: string; size?: number }[] };
   const latest = (release.tag_name ?? "").replace(/^v/i, "");
   if (!latest || !isNewer(latest, current)) return null;
   const summary = (release.body ?? "").trim().split(/\n\s*\n/)[0]?.replace(/\s*\n\s*/g, " ") ?? "";
-  return { behind: 1, changes: [{ subject: `OPF ${latest} is out`, body: summary }], download: DOWNLOAD_PAGE };
+  const setup = release.assets?.find((a) => /^OPF_Setup_[0-9.]+_x64\.exe$/i.test(a.name ?? "") && a.browser_download_url);
+  return { behind: 1, changes: [{ subject: `OPF ${latest} is out`, body: summary }], download: DOWNLOAD_PAGE,
+    ...(setup ? { installerUrl: setup.browser_download_url, installerSize: setup.size } : {}) };
+}
+
+/** Downloads a new installer into dir (once: a complete one already there is kept), and returns its path. */
+export async function downloadInstaller(url: string, size: number | undefined, dir: string): Promise<string> {
+  const name = decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "OPF_Setup.exe");
+  if (!/^OPF_Setup_[0-9.]+_x64\.exe$/i.test(name)) throw new Error("Not an OPF installer");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, name);
+  if (existsSync(file) && (!size || statSync(file).size === size)) return file;
+  // Older installers go: only the newest is kept.
+  for (const old of readdirSync(dir)) if (old !== name) rmSync(join(dir, old), { force: true });
+  const r = await fetch(url, { headers: { "User-Agent": "OPF" }, signal: AbortSignal.timeout(60 * 60_000) });
+  if (!r.ok || !r.body) throw new Error(`GitHub answered ${r.status}`);
+  await pipeline(Readable.fromWeb(r.body as import("node:stream/web").ReadableStream), createWriteStream(file + ".part"));
+  if (size && statSync(file + ".part").size !== size) throw new Error("The installer did not download completely.");
+  renameSync(file + ".part", file);
+  return file;
+}
+
+/**
+ * Installs a downloaded installer: once this farm has closed, it runs silently (Windows asks to allow it; it closes
+ * OPF Slicer itself), then opens OPF Slicer again, which starts the new farm.
+ */
+export function runInstaller(installer: string, slicer: string | null) {
+  const script = join(tmpdir(), "opf-update.cmd");
+  writeFileSync(script, [
+    "@echo off",
+    "ping -n 4 127.0.0.1 >nul",
+    // start: through the shell, so Windows can ask for the installer's permission.
+    `start "" /wait "${installer}" /S`,
+    ...(slicer ? [`if exist "${slicer}" start "" "${slicer}"`] : []),
+    "",
+  ].join("\r\n"));
+  spawn("cmd.exe", ["/c", script], { detached: true, stdio: "ignore", windowsHide: true }).unref();
 }
 
 function git(root: string, args: string[]): Promise<string> {

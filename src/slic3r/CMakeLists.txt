@@ -468,6 +468,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/PrinterWebView.cpp
     GUI/FarmPanel.cpp
     GUI/OpfFarm.cpp
+    GUI/OpfHome.cpp
+    GUI/OpfHome.hpp
     GUI/PrinterWebViewHandler.cpp
     GUI/PrinterWebViewHandler.hpp
     GUI/PrinterWebView.hpp

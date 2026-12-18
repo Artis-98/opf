@@ -183,6 +183,23 @@ wxString OpfFarm::farm_url()
     return from_u8(url);
 }
 
+std::string OpfFarm::running_version()
+{
+    std::string version;
+    Http::get(into_u8(farm_url()) + "api/v1/ui/update")
+        .timeout_connect(2)
+        .timeout_max(3)
+        .on_complete([&version](std::string body, unsigned) {
+            try {
+                const json j = json::parse(body);
+                if (j.is_object() && j.contains("runningVersion") && j["runningVersion"].is_string())
+                    version = j["runningVersion"].get<std::string>();
+            } catch (const std::exception&) { /* not the farm */ }
+        })
+        .perform_sync();
+    return version;
+}
+
 wxString OpfFarm::page_url(const std::string& view)
 {
     return farm_url() + "?embed=" + from_u8(view) + "&theme=" + (wxGetApp().dark_mode() ? "dark" : "light");
@@ -214,6 +231,22 @@ void OpfFarm::on_page_message(const wxString& message)
                         m_online.push_back({p["id"].get<std::string>(), p["name"].get<std::string>(), p["model"].get<std::string>()});
             if (MainFrame* frame = wxGetApp().mainframe)
                 frame->refresh_send_to_farm();
+        } else if (command == "opf_farm_printers") {
+            std::vector<FarmPrinter> printers;
+            const auto               list = msg.find("printers");
+            auto                     str  = [](const json& o, const char* k) { const auto it = o.find(k); return it != o.end() && it->is_string() ? it->get<std::string>() : std::string(); };
+            if (list != msg.end() && list->is_array())
+                for (const json& p : *list)
+                    if (p.is_object() && valid_id(str(p, "id")))
+                        printers.push_back({str(p, "id"), str(p, "name"), str(p, "model"), str(p, "preset"), str(p, "status")});
+            // The list is filled again only when a printer, its name or its profile changed, not for each status.
+            const bool changed = printers.size() != m_farm_printers.size() ||
+                                 !std::equal(printers.begin(), printers.end(), m_farm_printers.begin(), [](const FarmPrinter& a, const FarmPrinter& b) {
+                                     return a.id == b.id && a.name == b.name && a.preset == b.preset;
+                                 });
+            m_farm_printers = std::move(printers);
+            if (changed)
+                wxGetApp().CallAfter([] { if (wxGetApp().plater()) wxGetApp().plater()->sidebar().update_printer_combo(); });
         } else if (command == "opf_new_plate")
             new_plate(text("printer"), text("name"), text("machine"));
         else if (command == "opf_printers") {
@@ -232,10 +265,23 @@ void OpfFarm::on_page_message(const wxString& message)
     }
 }
 
+void OpfFarm::choose_printer(const std::string& id)
+{
+    const auto it = std::find_if(m_farm_printers.begin(), m_farm_printers.end(), [&id](const FarmPrinter& p) { return p.id == id; });
+    set_target(it != m_farm_printers.end() ? it->id : std::string(), it != m_farm_printers.end() ? it->name : std::string());
+    if (it != m_farm_printers.end())
+        if (MainFrame* frame = wxGetApp().mainframe)
+            frame->run_farm_script(from_u8("window.opfPick && window.opfPick(" + json(it->id).dump() + ")"));
+}
+
 void OpfFarm::set_target(const std::string& printer, const std::string& name)
 {
+    const bool same  = (valid_id(printer) ? printer : std::string()) == m_target_printer;
     m_target_printer = valid_id(printer) ? printer : std::string();
     m_target_name    = m_target_printer.empty() ? std::string() : name;
+    // Prepare's printer list shows the farm printer plates go to.
+    if (!same && !m_farm_printers.empty())
+        wxGetApp().CallAfter([] { if (wxGetApp().plater()) wxGetApp().plater()->sidebar().update_printer_combo(); });
     if (MainFrame* frame = wxGetApp().mainframe)
         frame->refresh_send_to_farm();
 }

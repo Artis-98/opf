@@ -1371,7 +1371,10 @@ set(CPACK_PACKAGE_EXECUTABLES "OPF;OPF")
 set(CPACK_CREATE_DESKTOP_LINKS "OPF")
 # The farm runs in the background (by the clock); it holds its files open, so it is closed first. On
 # uninstall it also stops starting with Windows (Electron's login item for the app named OPF).
-set (CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS "nsExec::Exec 'taskkill /F /IM OPF-Farm.exe'")
+# Run silently by OPF's own update button, it closes OPF Slicer too (the button asked first); OPF opens again after.
+set (CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS "nsExec::Exec 'taskkill /F /IM OPF-Farm.exe'
+  IfSilent 0 +2
+  nsExec::Exec 'taskkill /F /IM OPF.exe'")
 set (CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "nsExec::Exec 'taskkill /F /IM OPF-Farm.exe'
   DeleteRegValue HKCU 'Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run' 'electron.app.OPF'")
 set (CPACK_RESOURCE_FILE_LICENSE ${CMAKE_SOURCE_DIR}/LICENSE.txt) # must also include in install command

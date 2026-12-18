@@ -24,6 +24,9 @@ public:
 
     // Address of the farm service, ending in '/': the "opf_farm_url" app config key, or this computer.
     static wxString farm_url();
+    // The version of OPF's farm running now, which small farm updates move on ("0.3.2"); empty when it does not answer.
+    // OPF shows it as its version, so the About box and the farm say the same.
+    static std::string running_version();
     // The farm page for one tab; view is "farm" or "timeline".
     static wxString page_url(const std::string& view);
 
@@ -52,6 +55,17 @@ public:
     bool start_service();
     // Tells OPF where this slicer is, so OPF's desktop icon opens it.
     void record_slicer();
+    // The farm's printers for Prepare's printer list, by their own names (the farm page's opf_farm_printers).
+    struct FarmPrinter
+    {
+        std::string id, name, model, preset, status;
+    };
+    const std::vector<FarmPrinter>& farm_printers() const { return m_farm_printers; }
+    // The farm printer plates go to, picked in the Farm tab or in Prepare's printer list; empty when OPF chooses.
+    const std::string& target_printer() const { return m_target_printer; }
+    // Prepare's printer list: plates go to this farm printer from now on, and the Farm tab picks it too.
+    // An empty id: a printer profile was picked, not a farm printer, so OPF chooses.
+    void choose_printer(const std::string& id);
 
 private:
     OpfFarm();
@@ -89,6 +103,7 @@ private:
     std::string                           m_target_name;
     // The farm's printers that can take a plate now (the farm page's opf_online message).
     std::vector<OnlinePrinter>            m_online;
+    std::vector<FarmPrinter>              m_farm_printers;
     std::string                           m_editing_job;
     boost::filesystem::path               m_editing_path;
     bool                                  m_sending{false};

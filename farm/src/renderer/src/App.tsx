@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FarmProvider, useFarm, useFarmMaybe } from "./state";
 import { embedded, mini, opf, printerFromAddress, slicerTheme, toSlicer } from "./bridge";
 import { MiniView } from "./views/Mini";
-import { displayStatus, FarmView } from "./views/Farm";
+import { displayStatus, FarmView, STATUS_LABEL } from "./views/Farm";
 import { TimelineView } from "./views/Timeline";
 import { emptyPrep, newPlate, PrepareView, type PrepState } from "./views/Prepare";
 import { PrinterDialog, SettingsDialog, WhatsNewDialog } from "./views/Dialogs";
@@ -96,6 +96,13 @@ function Shell() {
   const online = JSON.stringify(snap.data.printers
     .filter((p) => snap.live[p.id] && snap.live[p.id].status !== "offline")
     .map((p) => ({ id: p.id, name: p.name, model: p.model })));
+  // In OPF Slicer: every farm printer with its printer profile and state, for Prepare's printer list
+  // (picking one there switches to its profile and sends plates to it). Older slicers ignore it.
+  const farmPrinters = JSON.stringify(snap.data.printers.map((p) => ({ id: p.id, name: p.name, model: p.model, preset: machineProfile(p) ?? "",
+    status: STATUS_LABEL[displayStatus(snap.live[p.id], snap.data.current[p.id])] })));
+  useEffect(() => {
+    if (embedded === "farm") toSlicer({ command: "opf_farm_printers", printers: JSON.parse(farmPrinters) });
+  }, [farmPrinters]);
   useEffect(() => {
     if (embedded === "farm") toSlicer({ command: "opf_online", printers: JSON.parse(online) });
   }, [online]);
@@ -106,7 +113,9 @@ function Shell() {
   }, []);
   useEffect(() => {
     window.opfToast = (text, error) => toast(text, error);
-    return () => { window.opfToast = undefined; };
+    // OPF Slicer: a farm printer picked in Prepare's printer list is picked here too.
+    window.opfPick = (id) => setSel(id);
+    return () => { window.opfToast = undefined; window.opfPick = undefined; };
   }, [toast]);
   useEffect(() => {
     if (!shown) return;
@@ -212,7 +221,9 @@ function Shell() {
           {update && update.behind > 0 && (
             <button className="chip update" title={update.changes.map((c) => `• ${c.subject}`).join("\n")}
               disabled={update.downloading || restarting}
-              onClick={() => { if (!update.download) setRestarting(true); void opf.restart().catch(() => { setRestarting(false); toast("OPF could not restart. Please try again."); }); }}>
+              onClick={() => {
+                if (update.installer && !window.confirm("OPF closes, installs the new version and opens again. Windows asks you to allow the installer. Save your project in Prepare first.")) return;
+                if (!update.download) setRestarting(true); void opf.restart().catch(() => { setRestarting(false); toast("OPF could not restart. Please try again."); }); }}>
               {update.downloading ? <><span className="opf-spinner" />Downloading update…</> : update.download ? `${update.changes[0]?.subject ?? "A new OPF is out"} · Download` : update.ready ? "Update ready · Restart" : "Update available · Restart"}
             </button>
           )}

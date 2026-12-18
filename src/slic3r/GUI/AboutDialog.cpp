@@ -7,6 +7,7 @@
 #include "GUI.hpp"
 #include "GUI_App.hpp"
 #include "MainFrame.hpp"
+#include "OpfFarm.hpp"
 #include "format.hpp"
 #include "Widgets/Button.hpp"
 #include "libslic3r_version.h"
@@ -263,10 +264,15 @@ AboutDialog::AboutDialog()
 
         vesizer->Add(0, 0, 1, wxEXPAND, FromDIP(5));
         // OPF: its own version, and the OrcaSlicer it is built on.
-        auto          version_string = std::string("OPF ") + OPF_VERSION;
+        // One version for the whole of OPF: the farm's, which small farm updates move on. The installed slicer's
+        // own build is the small print below it when they differ.
+        const std::string farm_version   = OpfFarm::running_version();
+        auto          version_string = std::string("OPF ") + (farm_version.empty() ? std::string(OPF_VERSION) : farm_version);
         wxStaticText* version = new wxStaticText(this, wxID_ANY, version_string.c_str(), wxDefaultPosition, wxDefaultSize);
         // TRN %s is the commit the application was built from
-        wxStaticText* credits_string = new wxStaticText(this, wxID_ANY, wxString::Format(_L("Build %s"), build_commit_label) + ", OrcaSlicer " + SoftFever_VERSION, wxDefaultPosition, wxDefaultSize);
+        // TRN %s is the version of OPF's slicer, as installed
+        const wxString slicer_build = farm_version.empty() || farm_version == OPF_VERSION ? wxString() : wxString::Format(_L("Slicer %s"), OPF_VERSION) + ", ";
+        wxStaticText* credits_string = new wxStaticText(this, wxID_ANY, slicer_build + wxString::Format(_L("Build %s"), build_commit_label) + ", OrcaSlicer " + SoftFever_VERSION, wxDefaultPosition, wxDefaultSize);
         credits_string->SetFont(_build_string_font);
         wxFont version_font = GetFont();
         version_font = version_font.Scaled(1.85f); // SetPointSize(20) not works on macOS because it uses a 72 PPI reference

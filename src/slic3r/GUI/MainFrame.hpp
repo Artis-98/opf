@@ -48,6 +48,7 @@
 #include "BBLTopbar.hpp"
 #include "PrinterWebView.hpp"
 #include "FarmPanel.hpp"
+#include "OpfHome.hpp"
 #include "calib_dlg.hpp"
 #include "MultiMachinePage.hpp"
 #include "slic3r/plugin/host/PluginPages.hpp"
@@ -71,6 +72,8 @@
 // OPF: the farm (printers on shelves with their queues) and its timeline, from the OPF farm service
 #define TAB_ID_FARM          "farm"
 #define TAB_ID_TIMELINE      "timeline"
+// OPF: Home, the house first on the tab bar (recently opened projects, MakerWorld and Printables)
+#define TAB_ID_OPF_HOME      "opf_home"
 
 #define ENABEL_PRINT_ALL 0
 
@@ -534,6 +537,7 @@ public:
     LazyPage<PrinterWebView>* m_printer_view_page{nullptr};
     LazyPage<FarmPanel>* m_farm_page{nullptr};
     LazyPage<FarmPanel>* m_timeline_page{nullptr};
+    LazyPage<OpfHome>* m_opf_home_page{nullptr};
     PluginPages           m_plugin_pages;
     wxLogWindow*          m_log_window { nullptr };
     // BBS

@@ -73,6 +73,7 @@
 
 #include "DeviceCore/DevManager.h"
 #include "slic3r/GUI/Widgets/Label.hpp"
+#include "OpfFarm.hpp"
 
 // A workaround for a set of issues related to text fitting into gtk widgets:
 #if defined(__WXGTK20__) || defined(__WXGTK3__)
@@ -1014,6 +1015,11 @@ void PlaterPresetComboBox::OnSelect(wxCommandEvent &evt)
         return;
     } else if (marker == LABEL_ITEM_PHYSICAL_PRINTER ||  selected_item >= 0 || m_collection->current_is_dirty()) {
         m_last_selected = selected_item;
+        // OPF: a farm printer picked: plates go to it. A printer profile picked: OPF chooses the printer.
+        if (m_type == Preset::TYPE_PRINTER) {
+            const auto opf = m_opf_items.find(selected_item);
+            OpfFarm::get().choose_printer(opf != m_opf_items.end() ? opf->second : std::string());
+        }
         if (m_type == Preset::TYPE_FILAMENT)
             update_ams_color();
     }
@@ -1474,6 +1480,31 @@ void PlaterPresetComboBox::update()
         }
     };
 
+    // OPF: the farm's printers first, by their own names. Picking one selects its printer profile, as picking that
+    // profile below does, and plates go to that printer. The one plates go to shows as picked while its model is.
+    m_opf_items.clear();
+    int opf_selected = -1;
+    if (m_type == Preset::TYPE_PRINTER && !OpfFarm::get().farm_printers().empty()) {
+        const std::string current_model = selected_preset ? selected_preset->config.opt_string("printer_model") : std::string();
+        bool              heading       = false;
+        for (const OpfFarm::FarmPrinter& p : OpfFarm::get().farm_printers()) {
+            const Preset* preset = p.preset.empty() ? nullptr : m_collection->find_preset(p.preset, false);
+            if (!preset)
+                continue; // its printer profile is not set up here yet
+            if (!heading) {
+                set_label_marker(Append(_L("Farm printers"), wxNullBitmap, DD_ITEM_STYLE_SPLIT_ITEM));
+                heading = true;
+            }
+            const int index = Append(from_u8(p.name), wxNullBitmap);
+            SetItemAlias(index, from_u8(preset->name));
+            set_label_marker(index, LABEL_ITEM_PRINTER_MODELS);
+            SetItemTooltip(index, from_u8(p.model + (p.status.empty() ? "" : " · " + p.status)));
+            m_opf_items[index] = p.id;
+            if (p.id == OpfFarm::get().target_printer() && !current_model.empty() && preset->config.opt_string("printer_model") == current_model)
+                opf_selected = index;
+        }
+    }
+
     //BBS: add project embedded preset logic
     add_presets(project_embedded_presets, selected_user_preset, L("Project-inside presets"), _L("Project") + " ");
     // ORCA add sorting support for vendor / type for user presets
@@ -1535,6 +1566,9 @@ void PlaterPresetComboBox::update()
         }
     }
 
+    // OPF: the farm printer plates go to, rather than its printer profile.
+    if (opf_selected >= 0)
+        m_last_selected = opf_selected;
     update_selection();
     if (m_type == Preset::TYPE_FILAMENT) {
         if (wxGetApp().plater()->is_same_printer_for_connected_and_selected(false)) {

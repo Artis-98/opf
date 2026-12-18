@@ -12,7 +12,7 @@ import { makeDriverFactory } from "./drivers";
 import { slicePlate } from "./slicer";
 import { startHost, type Host } from "./host";
 import type { UpdateHooks } from "./api";
-import { changesSinceLastRun, checkForRelease, checkForUpdate, isCheckout, restartThroughLauncher, type Change, type UpdateState } from "./updater";
+import { changesSinceLastRun, checkForRelease, checkForUpdate, downloadInstaller, isCheckout, restartThroughLauncher, runInstaller, type Change, type UpdateState } from "./updater";
 import { checkFarmUpdate, installFarmUpdate, markGood, readState } from "./farm-update";
 import { slicerExe, startMini, type Mini } from "./mini";
 import { discoverPrinters } from "./discover";
@@ -111,6 +111,11 @@ function watchForUpdates(): Updates {
     },
     restart: () => {
       if (state?.downloading) return;
+      if (state?.installer) {
+        runInstaller(state.installer, slicerExe());
+        app.quit();
+        return;
+      }
       if (state?.download) {
         void shell.openExternal(state.download);
         return;
@@ -160,9 +165,18 @@ function watchForUpdates(): Updates {
       return { ...update, ready: true };
     }
     // GitHub's API allows 60 questions an hour per address, shared by every PC there: the installer once an hour.
-    if (state?.download || Date.now() - releaseCheckedAt < 60 * 60_000) return state;
+    if (state?.download || state?.installer || Date.now() - releaseCheckedAt < 60 * 60_000) return state;
     releaseCheckedAt = Date.now();
-    return checkForRelease(app.getVersion());
+    const release = await checkForRelease(app.getVersion());
+    if (!release?.installerUrl || process.platform !== "win32") return release;
+    // Windows: the new installer comes down now, so the button next to the version installs it at once.
+    publish({ ...release, download: undefined, downloading: true });
+    try {
+      const installer = await downloadInstaller(release.installerUrl, release.installerSize, join(userData, "installer"));
+      return { ...release, download: undefined, ready: true, installer };
+    } catch {
+      return release; // the download page still has it
+    }
   };
   let looking: Promise<boolean> | null = null;
   check = () =>

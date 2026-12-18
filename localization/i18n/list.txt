@@ -348,6 +348,7 @@ src/slic3r/GUI/PluginsDialog.cpp
 src/slic3r/GUI/PrinterWebView.cpp
 src/slic3r/GUI/FarmPanel.cpp
 src/slic3r/GUI/OpfFarm.cpp
+src/slic3r/GUI/OpfHome.cpp
 src/slic3r/GUI/Project.cpp
 src/slic3r/GUI/PublishSettingsDialog.hpp
 src/slic3r/GUI/PurgeModeDialog.cpp
