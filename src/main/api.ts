@@ -56,6 +56,14 @@ export interface ServerOptions {
   importFarm?: (archive: Uint8Array) => void;
   /** Copying a farm here file by file: each file, then the farm (a shared farm that is still empty). */
   transfer?: { receive(id: string, entry: string, body: AsyncIterable<Uint8Array>): Promise<void>; finish(id: string, manifest: FarmManifest): void };
+  /** This PC's queue folder (Inbox → Queue folder), and the native pieces only the desktop app has. */
+  local?: {
+    queueFolder(): { folder: string | null; orders: unknown[]; error?: string };
+    setQueueFolder(folder: string | null): void;
+    importOrders(ids: string[]): Promise<number>;
+    pickFolder?(): Promise<string | null>;
+    openInSlicer?(files: string[]): void;
+  };
   /** GET /api/v1/hello: what this farm tells other PCs looking for shared farms. */
   hello?: () => object;
 }
@@ -333,6 +341,32 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
       }
       // How other PCs find this farm on the network. Says nothing secret, so it needs no access code.
       if (url.pathname === "/api/v1/hello" && req.method === "GET" && opts.hello) return send(res, 200, opts.hello());
+      // This PC's own things: its queue folder, a folder picker and opening model files in its OPF Slicer.
+      // Never forwarded to a shared farm: the folder and the slicer are on this computer.
+      if (url.pathname.startsWith("/api/v1/ui/local/")) {
+        if (!isLoopback(req) || !opts.local) return send(res, 403, { ok: false, error: "Only on this computer's own OPF." });
+        const what = url.pathname.slice("/api/v1/ui/local/".length);
+        if (what === "queue-folder" && req.method === "GET") return send(res, 200, opts.local.queueFolder());
+        if (what === "queue-folder" && req.method === "POST") {
+          const b = await readJson(req) as { folder?: string | null };
+          opts.local.setQueueFolder(typeof b.folder === "string" && b.folder.trim() ? b.folder.trim() : null);
+          return send(res, 200, { ok: true, value: null });
+        }
+        if (what === "queue-folder/import" && req.method === "POST") {
+          const b = await readJson(req) as { ids?: unknown };
+          const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string") : [];
+          return send(res, 200, { ok: true, value: await opts.local.importOrders(ids) });
+        }
+        if (what === "pick-folder" && req.method === "POST") return send(res, 200, { ok: true, value: (await opts.local.pickFolder?.()) ?? null });
+        if (what === "open-in-slicer" && req.method === "POST") {
+          const b = await readJson(req) as { files?: unknown };
+          const files = Array.isArray(b.files) ? b.files.filter((x): x is string => typeof x === "string") : [];
+          if (!opts.local.openInSlicer) return send(res, 404, { ok: false, error: "OPF Slicer is not on this computer." });
+          opts.local.openInSlicer(files);
+          return send(res, 200, { ok: true, value: null });
+        }
+        return send(res, 404, { ok: false, error: "Not found" });
+      }
       // Settings → Shared farm: the shared farms on this PC's network. This computer's own page only.
       if (url.pathname === "/api/v1/ui/find-farms" && req.method === "GET") {
         if (!isLoopback(req)) return send(res, 403, { ok: false, error: "Search from OPF on this computer." });

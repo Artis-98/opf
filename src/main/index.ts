@@ -201,7 +201,15 @@ function recordLauncher() {
 app.whenReady().then(() => {
   recordLauncher();
   const updates = watchForUpdates();
-  host = startHost({ dataDir: app.getPath("userData"), factory, uiRoot: join(__dirname, "../renderer"), updates, onConnectionChange: () => { app.relaunch({ args: process.argv.slice(1) }); app.quit(); } });
+  host = startHost({ dataDir: app.getPath("userData"), factory, uiRoot: join(__dirname, "../renderer"), updates, onConnectionChange: () => { app.relaunch({ args: process.argv.slice(1) }); app.quit(); },
+    pickFolder: async () => { const r = await dialog.showOpenDialog({ title: "Choose the queue folder", properties: ["openDirectory"] }); return r.canceled ? null : r.filePaths[0] ?? null; },
+    // OPF Slicer runs one window: started with files, it opens them in that window's Prepare.
+    openInSlicer: (files) => {
+      const slicer = slicerExe();
+      const models = files.filter((f) => /\.(stl|3mf|step|stp|obj)$/i.test(f) && existsSync(f));
+      if (slicer && models.length) spawn(slicer, models, { cwd: dirname(slicer), detached: true, stdio: "ignore" }).unref();
+    },
+  });
   farm = host.farm;
   host.subscribe((s) => broadcast("opf:update", s));
 

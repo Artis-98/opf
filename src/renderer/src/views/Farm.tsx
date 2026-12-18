@@ -9,6 +9,7 @@ import type { InboxItem, PlateJob, PrinterConfig, PrinterStatus, Snapshot } from
 import { PlateThumb, PrinterArt, printerPicture } from "../components/PrinterArt";
 import { Icon } from "../components/icons";
 import { farmLabel, useFoundFarms } from "../components/FarmConnection";
+import { QueueFolderDialog } from "./Dialogs";
 import { clock, dur, hms, shortDate } from "../format";
 
 export { displayStatus, STATUS_LABEL } from "../../../core/status";
@@ -97,6 +98,11 @@ function Welcome({ onAdd, onOpenSettings }: { onAdd: () => void; onOpenSettings?
 /* ---------- sidebar ---------- */
 
 function Sidebar({ filter, setFilter, onPrepareInbox }: { filter: Filter; setFilter: (f: Filter) => void; onPrepareInbox: (i: InboxItem) => void; now: Date }) {
+  // This PC's queue folder: how many new orders wait there, looked at every minute.
+  const [queue, setQueue] = useState<{ folder: string | null; fresh: number } | null>(null);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const refreshQueue = () => void opf.queueFolder?.().then((q) => setQueue({ folder: q.folder, fresh: q.orders.filter((o) => !o.imported && o.ready).length }), () => setQueue(null));
+  useEffect(() => { refreshQueue(); const t = setInterval(refreshQueue, 60_000); return () => clearInterval(t); }, []);
   const { snap, act } = useFarm();
   const sts = snap.data.printers.map((p) => displayStatus(snap.live[p.id], snap.data.current[p.id]));
   const count = (f: Filter) => sts.filter((s) => matches(f, s)).length;
@@ -122,6 +128,8 @@ function Sidebar({ filter, setFilter, onPrepareInbox }: { filter: Filter; setFil
       </div>
       <div>
         <h4>Inbox <span className="mono">{snap.data.inbox.length}</span></h4>
+        {queue && queue.folder && <button className={`btn sm qf-btn ${queue.fresh ? "pri" : "ghost"}`} onClick={() => setQueueOpen(true)}>Queue folder{queue.fresh ? ` · ${queue.fresh} new` : ""}</button>}
+        {queueOpen && <QueueFolderDialog onClose={() => { setQueueOpen(false); refreshQueue(); }} />}
         <div className="inbox">
           {snap.data.inbox.map((it) => (
             <div className="ib" key={it.id}>
@@ -135,7 +143,7 @@ function Sidebar({ filter, setFilter, onPrepareInbox }: { filter: Filter; setFil
               </div>
             </div>
           ))}
-          {!snap.data.inbox.length && <p className="muted" style={{ margin: 0 }}>Nothing waiting. Parts sent to OPF, from admin.iiteg.com or the local API, land here.</p>}
+          {!snap.data.inbox.length && <p className="muted" style={{ margin: 0 }}>Nothing waiting. Parts sent to OPF, from admin.iiteg.com, the local API or this PC's queue folder (Settings), land here.</p>}
         </div>
       </div>
     </aside>

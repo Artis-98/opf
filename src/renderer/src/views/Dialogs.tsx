@@ -5,9 +5,9 @@ import type { DriverKind, FoundPrinter, PrinterConfig, Settings } from "../../..
 import { FarmConnection } from "../components/FarmConnection";
 import { Icon } from "../components/icons";
 import { printerPicture } from "../components/PrinterArt";
-import type { Change } from "../../../preload/api";
+import type { Change, FolderOrder } from "../../../preload/api";
 
-function Dialog({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
+export function Dialog({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -256,6 +256,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <button className="btn pri" onClick={save}>Save</button>
       </>
     }>
+      <QueueFolderSettings />
       <FarmConnection />
       <div className="section-title">Working hours</div>
       <span className="help muted">Prints run unattended, but the next plate needs someone to take the parts off. OPF only starts plates inside these hours, so the dates it gives are real.</span>
@@ -336,6 +337,78 @@ export function WhatsNewDialog({ changes, onClose }: { changes: Change[]; onClos
           <li key={i}><b>{c.subject}</b>{c.body && <span>{c.body}</span>}</li>
         ))}
       </ul>
+    </Dialog>
+  );
+}
+
+/** Settings → Queue folder: a folder on this PC whose orders the Inbox offers (print.iiteg.com's Drive folder, say). */
+function QueueFolderSettings() {
+  const { toast } = useFarm();
+  const [folder, setFolder] = useState<string | null | undefined>(undefined);
+  const [typed, setTyped] = useState("");
+  useEffect(() => {
+    if (!opf.queueFolder) return;
+    void opf.queueFolder().then((q) => { setFolder(q.folder); setTyped(q.folder ?? ""); }, () => setFolder(undefined));
+  }, []);
+  if (!opf.setQueueFolder || folder === undefined) return null;
+  const save = async (value: string | null) => {
+    try { await opf.setQueueFolder!(value); setFolder(value); setTyped(value ?? ""); toast(value ? "Queue folder saved. New orders show in the Inbox." : "Queue folder off"); }
+    catch (e) { toast((e as Error).message, true); }
+  };
+  return (
+    <section>
+      <div className="section-title">Queue folder on this PC</div>
+      <div className="secret">
+        <input className="input mono" placeholder="G:\\Shared drives\\IITEG\\Orders" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Queue folder" />
+        {opf.pickFolder && <button type="button" className="btn" onClick={async () => { try { const f = await opf.pickFolder!(); if (f) setTyped(f); } catch (e) { toast((e as Error).message, true); } }}>Choose…</button>}
+        <button type="button" className="btn" disabled={typed.trim() === (folder ?? "")} onClick={() => void save(typed.trim() || null)}>Save</button>
+        {folder && <button type="button" className="btn ghost" onClick={() => void save(null)}>Stop</button>}
+      </div>
+      <span className="help muted">Every folder in it that holds model files is one order. The Inbox offers new ones; you pick which come in. An order.json beside the files can give the order number, quantity, material, colour and notes. Nothing in the folder is changed. A Google Drive folder works once Google Drive for desktop has it on this PC.</span>
+    </section>
+  );
+}
+
+/** Inbox → Queue folder: the orders waiting in this PC's queue folder, to bring into the Inbox. */
+export function QueueFolderDialog({ onClose }: { onClose: () => void }) {
+  const { toast } = useFarm();
+  const [q, setQ] = useState<{ folder: string | null; orders: FolderOrder[]; error?: string } | null>(null);
+  const [pick, setPick] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const load = () => void opf.queueFolder?.().then((v) => { setQ(v); setPick(new Set(v.orders.filter((o) => !o.imported && o.ready).map((o) => o.id))); }, (e) => setQ({ folder: null, orders: [], error: (e as Error).message }));
+  useEffect(load, []);
+  const bring = async () => {
+    setBusy(true);
+    try { const n = await opf.importOrders!([...pick]); toast(`${n} part${n === 1 ? "" : "s"} in the Inbox`); onClose(); }
+    catch (e) { toast((e as Error).message, true); setBusy(false); }
+  };
+  const fresh = q?.orders.filter((o) => !o.imported) ?? [];
+  const done = q?.orders.filter((o) => o.imported) ?? [];
+  return (
+    <Dialog title="Queue folder" onClose={onClose} footer={<>
+      <button className="btn ghost" onClick={load}>Look again</button>
+      <span className="sp" />
+      <button className="btn" onClick={onClose}>Close</button>
+      <button className="btn pri" disabled={busy || !pick.size} onClick={() => void bring()}>Bring {pick.size || ""} into the Inbox</button>
+    </>}>
+      {!q && <p className="muted"><span className="opf-spinner" /> Reading the folder…</p>}
+      {q?.error && <div className="banner err">{q.error}</div>}
+      {q && !q.folder && <p className="muted">No queue folder yet. Choose one in Settings → Queue folder on this PC.</p>}
+      {q?.folder && <p className="help muted mono">{q.folder}</p>}
+      {q?.folder && !fresh.length && !q.error && <p className="muted">No new orders. Everything here is in the Inbox already.</p>}
+      <div className="qf-list">
+        {fresh.map((o) => (
+          <label key={o.id} className={`qf-order ${o.ready ? "" : "waiting"}`}>
+            <input type="checkbox" disabled={!o.ready} checked={pick.has(o.id)} onChange={(e) => setPick((s) => { const n = new Set(s); if (e.target.checked) n.add(o.id); else n.delete(o.id); return n; })} />
+            <div>
+              <div className="qf-name">{o.ref && <span className="ref">{o.ref}</span>}{o.name}{!o.ready && <span className="muted"> · still syncing</span>}</div>
+              {o.parts.map((p) => <div key={p.path} className="ib-meta">{p.color && <i className="sw" style={{ background: p.color }} />}{p.name} ×{p.qty}{p.material ? ` · ${p.material}` : ""}</div>)}
+              {o.notes && <div className="muted">{o.notes}</div>}
+            </div>
+          </label>
+        ))}
+      </div>
+      {done.length > 0 && <p className="help muted">{done.length} order{done.length === 1 ? "" : "s"} brought in before are not shown again.</p>}
     </Dialog>
   );
 }

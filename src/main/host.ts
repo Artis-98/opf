@@ -13,6 +13,8 @@ import { randomBytes } from "node:crypto";
 import { RemoteFarm, readFarmConnection, connectionInfo, saveFarmConnection, farmAddress, farmHello } from "./farm-network";
 import { exportFarm, importFarm, importTransferredFarm, planFarmTransfer, receiveTransferFile } from "./farm-transfer";
 import { readFileSync } from "node:fs";
+import { hostname } from "node:os";
+import { readQueueFolder, saveQueueFolder, scanQueueFolder } from "./queue-folder";
 import type { FarmConnectionConfig } from "../preload/api";
 import type { Snapshot, SnapshotUpdate } from "../core/types";
 import type { SlicerInfo } from "../core/types";
@@ -33,7 +35,9 @@ export interface Host {
   shutdown(): void;
 }
 
-export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoot: string | null; host?: string; updates?: UpdateHooks; onConnectionChange?: () => void }): Host {
+export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoot: string | null; host?: string; updates?: UpdateHooks; onConnectionChange?: () => void;
+  /** The desktop app's own: a folder picker, and opening model files in OPF Slicer. */
+  pickFolder?: () => Promise<string | null>; openInSlicer?: (files: string[]) => void }): Host {
   const file = join(opts.dataDir, "farm.json");
   const saver = makeSaver(file);
   let slicer = findSlicer(null);
@@ -118,11 +122,42 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
     await answer(await to.fetch("/api/v1/ui/farm-transfer", { method: "POST", body: JSON.stringify({ id, ...manifest }), headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(5 * 60_000) }));
   }
 
+  /** This PC's queue folder: orders offered for the Inbox, brought in only when the operator picks them. */
+  const localThings = {
+    queueFolder: () => {
+      const saved = readQueueFolder(opts.dataDir);
+      if (!saved.folder) return { folder: null, orders: [] };
+      try { return { folder: saved.folder, orders: scanQueueFolder(saved.folder, saved.imported) }; }
+      catch (e) { return { folder: saved.folder, orders: [], error: (e as Error).message }; }
+    },
+    setQueueFolder: (folder: string | null) => saveQueueFolder(opts.dataDir, { ...readQueueFolder(opts.dataDir), folder }),
+    importOrders: async (ids: string[]) => {
+      const saved = readQueueFolder(opts.dataDir);
+      if (!saved.folder) throw new Error("Choose a queue folder first.");
+      let parts = 0;
+      for (const order of scanQueueFolder(saved.folder, saved.imported).filter((o) => ids.includes(o.id) && o.ready && !o.imported)) {
+        for (const p of order.parts) {
+          const r = await runAction("addInbox", [{
+            ref: order.ref, name: order.parts.length > 1 ? `${order.name} · ${p.name}` : order.name, qty: p.qty, material: p.material, color: p.color,
+            due: order.due, fileUrl: null, notes: order.notes, source: "Queue folder", localFile: p.path, localPc: hostname(),
+          }]);
+          if (!r.ok) throw new Error(r.error);
+          parts++;
+        }
+        saved.imported.push(order.id);
+        saveQueueFolder(opts.dataDir, saved);
+      }
+      return parts;
+    },
+    pickFolder: opts.pickFolder,
+    openInSlicer: opts.openInSlicer,
+  };
+
   const uiRoot = opts.uiRoot && existsSync(join(opts.uiRoot, "index.html")) ? opts.uiRoot : null;
   const serve = () => {
     stopApi(api);
     api = startApi(farm, { host: opts.host ?? (network.mode === "host" ? "0.0.0.0" : "127.0.0.1"), uiRoot, uploads: join(opts.dataDir, "uploads"), act: runAction, updates: opts.updates,
-      snapshot, snapshotSince, subscribe, remote, network: connection, hello: () => farmHello(network.mode),
+      snapshot, snapshotSince, subscribe, remote, network: connection, hello: () => farmHello(network.mode), local: localThings,
       importFarm: network.mode === "host" ? archive => {
         const imported = importFarm(archive, farm.snapshot().data, join(opts.dataDir, "uploads"));
         try { farm.replaceData(imported.data); saver.flush(); } catch (e) { imported.cleanup(); throw e; }
