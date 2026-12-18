@@ -191,12 +191,17 @@ function recordLauncher() {
 app.whenReady().then(() => {
   recordLauncher();
   const updates = watchForUpdates();
-  host = startHost({ dataDir: app.getPath("userData"), factory, uiRoot: join(__dirname, "../renderer"), updates });
+  host = startHost({ dataDir: app.getPath("userData"), factory, uiRoot: join(__dirname, "../renderer"), updates, onConnectionChange: () => { app.relaunch({ args: process.argv.slice(1) }); app.quit(); } });
   farm = host.farm;
-  farm.subscribe((s) => broadcast("opf:update", s));
+  host.subscribe((s) => broadcast("opf:update", s));
 
-  ipcMain.handle("opf:snapshot", () => farm.snapshot());
-  ipcMain.handle("opf:discover", () => discoverPrinters());
+  ipcMain.handle("opf:snapshot", () => host.snapshot());
+  ipcMain.handle("opf:farmConnection", () => host.connection.info());
+  ipcMain.handle("opf:configureFarm", async (_event, config) => { try { await host.connection.configure(config); return ok(null); } catch (e) { return fail(e); } });
+  ipcMain.handle("opf:discover", async () => {
+    if (host.connection.info().mode === "client") return (await fetch('http://127.0.0.1:' + farm.settings.api.port + '/api/v1/ui/discover')).json();
+    return discoverPrinters();
+  });
   ipcMain.handle("opf:act", (_e, name: string, args: unknown[]) => host.runAction(name, args));
 
   ipcMain.handle("opf:openModels", async () => {
@@ -220,7 +225,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle("opf:slice", async (_e, req: SliceRequest) => {
     try {
-      const printer = farm.view().data.printers.find((p) => p.id === req.printerId);
+      const printer = host.snapshot().data.printers.find((p) => p.id === req.printerId);
       const result = await slicePlate(
         { name: req.name, objects: req.objects, profile: printer?.slicing ?? null },
         host.slicer(),
@@ -236,13 +241,13 @@ app.whenReady().then(() => {
     const d = demoFarm();
     demoScenarios = d.scenarios;
     // Keep the real API token so connected systems keep working.
-    d.data.settings.api.token = farm.settings.api.token;
-    farm.replaceData(d.data);
+    d.data.settings.api = { ...host.snapshot().data.settings.api };
+    return host.runAction("replaceData", [d.data]);
   });
 
   app.on("before-quit", () => host.shutdown());
 
-  mini = startMini(farm, {
+  mini = startMini(host, {
     icon,
     trayIcon,
     preload: join(__dirname, "../preload/index.js"),

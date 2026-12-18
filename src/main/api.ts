@@ -29,6 +29,10 @@ import type { PlateJob, PrinterConfig } from "../core/types";
 import type { Result } from "../preload/api";
 import { readPlateFile } from "./plate-file";
 import { discoverPrinters } from "./discover";
+import type { Snapshot } from "../core/types";
+import type { FarmConnectionInfo, FarmConnectionConfig } from "../preload/api";
+import type { RemoteFarm } from "./farm-network";
+import { MAX_TRANSFER } from "./farm-transfer";
 import type { Change, UpdateState } from "./updater";
 
 export interface ServerOptions {
@@ -42,6 +46,11 @@ export interface ServerOptions {
   act: (name: string, args: unknown[]) => Promise<Result<unknown>>;
   /** OPF's own updates, for the page when it is not in OPF's window (OPF Slicer's Farm tab). */
   updates?: UpdateHooks;
+  snapshot?: () => Snapshot;
+  subscribe?: (cb: (snapshot: Snapshot) => void) => () => void;
+  remote?: RemoteFarm;
+  network?: { info(): FarmConnectionInfo; configure(config: FarmConnectionConfig & { copyFarm?: boolean }): Promise<void> };
+  importFarm?: (archive: Uint8Array) => void;
 }
 
 export interface UpdateHooks {
@@ -296,10 +305,35 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
 
   const server = createServer(async (req, res) => {
     try {
+      res.setHeader("Referrer-Policy", "no-referrer");
       const url = new URL(req.url ?? "/", "http://localhost");
       const token = farm.settings.api.token;
-      const local = isLoopback(req) || tokenOk(req, url, token);
+      const suppliedCredential = req.headers.authorization || req.headers["x-api-key"] || req.headers["x-opf-forwarded"] || url.searchParams.has("token");
+      const local = (isLoopback(req) && !suppliedCredential) || tokenOk(req, url, token);
 
+      // Connection changes are local to this computer, never forwarded to the shared host.
+      if (url.pathname === "/api/v1/ui/network") {
+        if (!isLoopback(req) || !opts.network) return send(res, 403, { ok: false, error: "Configure this connection in OPF on this computer." });
+        if (req.method === "GET") return send(res, 200, opts.network.info());
+        if (req.method === "POST") {
+          const port = req.socket.localPort;
+          if (req.headers.origin && ![`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`].includes(req.headers.origin)) return send(res, 403, { ok: false, error: "Change the farm connection from this computer's OPF app." });
+          await opts.network.configure(await readJson(req) as FarmConnectionConfig & { copyFarm?: boolean });
+          return send(res, 200, { ok: true, value: null });
+        }
+        return send(res, 405, { error: "Method not allowed" });
+      }
+      const own = ["/api/v1/ui/snapshot", "/api/v1/ui/events", "/api/v1/ui/update", "/api/v1/ui/whats-new", "/api/v1/ui/restart"];
+      if (opts.remote && !own.includes(url.pathname) && (url.pathname.startsWith("/api/") || url.pathname.startsWith("/octo/"))) {
+        if (!local) return send(res, 401, { error: "Access code required" });
+        opts.remote.proxy(req, res); return;
+      }
+      if (url.pathname === "/api/v1/ui/farm-transfer" && req.method === "POST") {
+        if (!local || !opts.importFarm) return send(res, 403, { ok: false, error: "Farm transfer is unavailable." });
+        const chunks: Buffer[] = []; let size = 0;
+        for await (const chunk of req) { size += chunk.length; if (size > MAX_TRANSFER + 5_000_000) throw new Error("Farm transfer is too large"); chunks.push(chunk); }
+        opts.importFarm(Buffer.concat(chunks)); return send(res, 200, { ok: true, value: null });
+      }
       // /octo/<printer id>/… is the same server, for one printer.
       const octo = /^\/octo\/([^/]+)(\/.*)?$/.exec(url.pathname);
       const printerId = octo ? decodeURIComponent(octo[1]) : null;
@@ -310,7 +344,7 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
       if (path.startsWith("/api/v1/ui/")) {
         if (!local) return send(res, 401, { error: "Add ?token=<token from OPF's Settings> to the address." });
         const what = path.slice("/api/v1/ui/".length);
-        if (what === "snapshot" && req.method === "GET") return send(res, 200, farm.snapshot());
+        if (what === "snapshot" && req.method === "GET") return send(res, 200, opts.snapshot?.() ?? farm.snapshot());
         if (what === "act" && req.method === "POST") {
           const b = (await readJson(req)) as { name?: string; args?: unknown[] };
           return send(res, 200, await opts.act(String(b.name), Array.isArray(b.args) ? b.args : []));
@@ -345,8 +379,8 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
         if (what === "events" && req.method === "GET") {
           res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
           const push = (s: unknown) => res.write(`data: ${JSON.stringify(s)}\n\n`);
-          push(farm.snapshot());
-          const off = farm.subscribe(push);
+          push(opts.snapshot?.() ?? farm.snapshot());
+          const off = opts.subscribe ? opts.subscribe(push) : farm.subscribe(s => push(opts.snapshot?.() ?? s));
           const ping = setInterval(() => res.write(": ping\n\n"), 25_000);
           req.on("close", () => {
             off();
@@ -433,7 +467,13 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
 
       /* ---- the web page ---- */
       if (req.method !== "GET") return send(res, 405, { error: "Method not allowed" });
-      if (!local) return send(res, 401, { error: "Add ?token=<token from OPF's Settings> to the address." });
+      // Scripts/fonts contain no farm data. They must load after a remote browser signs in;
+      // relative asset URLs do not inherit the page's access-code query parameter.
+      if (!local && !path.startsWith("/assets/")) {
+        res.writeHead(401, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.end('<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect to OPF</title><style>body{font:16px system-ui;background:#f4f6f4;color:#22362b;display:grid;place-items:center;min-height:90vh}main{max-width:380px;padding:25px}input,button{box-sizing:border-box;width:100%;padding:12px;margin:10px 0;font:inherit}button{background:#087a43;color:white;border:0}</style><main><h1>Connect to OPF</h1><p>Enter the farm access code from the main PC or the OPF Server app configuration in Home Assistant.</p><form method="get" action="/"><label for="code">Farm access code</label><input id="code" name="token" type="password" required autocomplete="off"><button>Open farm</button></form></main></html>');
+        return;
+      }
       if (!opts.uiRoot) return send(res, 404, { error: "This OPF has no web page built." });
       return serveStatic(res, opts.uiRoot, path);
     } catch (e) {

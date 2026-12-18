@@ -44,6 +44,8 @@ export interface UpdateInfo {
 }
 
 export interface OpfApi {
+  farmConnection?(): Promise<FarmConnectionInfo>;
+  configureFarm?(config: FarmConnectionConfig & { copyFarm?: boolean }): Promise<Result<null>>;
   snapshot(): Promise<Snapshot>;
   act(name: string, ...args: unknown[]): Promise<Result<unknown>>;
   onUpdate(cb: (s: Snapshot) => void): () => void;
@@ -65,4 +67,16 @@ export interface OpfApi {
   /** From the small OPF by the clock: open the full OPF (OPF Slicer, or the farm window). */
   openFull?: () => Promise<void>;
   isDemo: boolean;
+}
+
+export interface FarmConnectionConfig {
+  mode: "local" | "host" | "client";
+  address: string;
+  token: string;
+}
+
+export interface FarmConnectionInfo extends FarmConnectionConfig {
+  addresses: string[];
+  localPrinters: number;
+  runtimeId: string;
 }

@@ -63,6 +63,8 @@ addTree(files, path.join(root, "out"), "out/");
 addTree(files, path.join(root, "resources"), "resources/");
 // The update's own version, so the farm knows what it runs.
 files["package.json"] = new TextEncoder().encode(JSON.stringify({ ...pkg, version }, null, 2));
+// Also lets the headless Home Assistant package install the exact runtime packages.
+files["package-lock.json"] = new Uint8Array(fs.readFileSync(path.join(root, "package-lock.json")));
 const zip = zipSync(files, { level: 9 });
 const file = `opf-farm-${version}.zip`;
 const sha256 = createHash("sha256").update(zip).digest("hex");

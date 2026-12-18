@@ -31,7 +31,7 @@ export interface Mini {
 
 const WIDTH = 380, HEIGHT = 540;
 
-export function startMini(farm: FarmService, opts: MiniOptions): Mini {
+export function startMini(farm: Pick<FarmService, "snapshot" | "subscribe">, opts: MiniOptions): Mini {
   const tray = new Tray(opts.trayIcon);
   let popup: BrowserWindow | null = null;
   let hiddenAt = 0;

@@ -8,12 +8,14 @@
 // The farm is kept in ~/.opf (or OPF_DATA).
 
 import { homedir } from "node:os";
+import { saveFarmConnection } from "../main/farm-network";
 import { join } from "node:path";
 import { makeDriverFactory } from "../main/drivers";
 import { startHost, type Host } from "../main/host";
 
 const dataDir = process.env.OPF_DATA ?? join(homedir(), ".opf");
 const lan = process.argv.includes("--lan");
+if (lan) saveFarmConnection(dataDir, { mode: "host", address: "", token: "" });
 let host: Host | null = null;
 host = startHost({
   dataDir,
@@ -21,9 +23,9 @@ host = startHost({
   uiRoot: process.env.OPF_UI ?? join(__dirname, "../renderer"),
   host: lan ? "0.0.0.0" : "127.0.0.1",
 });
-const { port, token } = host.farm.settings.api;
+const { port } = host.farm.settings.api;
 console.log(`OPF is running. Farm: http://127.0.0.1:${port}/  (data in ${dataDir})`);
-if (lan) console.log(`From other devices: http://<this computer's address>:${port}/?token=${token}`);
+if (lan) console.log(`Shared farm is available on port ${port}. Use the configured farm access code to connect.`);
 
 const stop = () => {
   host?.shutdown();

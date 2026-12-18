@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useFarm } from "../state";
 import { opf } from "../bridge";
 import type { DriverKind, FoundPrinter, PrinterConfig, Settings } from "../../../core/types";
+import { FarmConnection } from "../components/FarmConnection";
 import { Icon } from "../components/icons";
 import { printerPicture } from "../components/PrinterArt";
 import type { Change } from "../../../preload/api";
@@ -244,6 +245,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <button className="btn pri" onClick={save}>Save</button>
       </>
     }>
+      <FarmConnection />
       <div className="section-title">Working hours</div>
       <span className="help muted">Prints run unattended, but the next plate needs someone to take the parts off. OPF only starts plates inside these hours, so the dates it gives are real.</span>
       <div className="fg2">
@@ -298,7 +300,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <div className="fg"><label htmlFor="s-srctoken">Token</label><input id="s-srctoken" className="input mono" value={src.token} onChange={(e) => setSrc({ ...src, token: e.target.value })} /></div>
         <div className="fg"><label htmlFor="s-poll">Check every, seconds</label><input id="s-poll" type="number" min={15} className="input" value={src.pollSec} onChange={(e) => setSrc({ ...src, pollSec: Math.max(15, +e.target.value || 60) })} /></div>
       </div>
-      <label className="check"><input type="checkbox" checked={s.api.enabled} onChange={(e) => set("api", { ...s.api, enabled: e.target.checked })} />Local API on port
+      {(!snap.connection || snap.connection.mode === "local") && <><label className="check"><input type="checkbox" checked={s.api.enabled} onChange={(e) => set("api", { ...s.api, enabled: e.target.checked })} />Local API on port
         <input type="number" className="input" style={{ width: 90 }} value={s.api.port} onChange={(e) => set("api", { ...s.api, port: +e.target.value || 7878 })} aria-label="API port" />
       </label>
       <div className="fg">
@@ -309,7 +311,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <button className="btn" onClick={() => set("api", { ...s.api, token: Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) })}>New</button>
         </div>
         <span className="help">Other programs send parts to OPF with POST http://127.0.0.1:{s.api.port}/api/v1/inbox and this token. See the README.</span>
-      </div>
+      </div></>}
     </Dialog>
   );
 }

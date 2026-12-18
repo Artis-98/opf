@@ -4,7 +4,7 @@
 
 import { demoFactory, demoFarm } from "../../core/demo";
 import { FarmService } from "../../core/farm";
-import type { Change, OpfApi, Result, UpdateInfo } from "../../preload/api";
+import type { Change, OpfApi, Result, UpdateInfo, FarmConnectionInfo } from "../../preload/api";
 import type { FoundPrinter } from "../../core/types";
 
 declare global {
@@ -94,6 +94,15 @@ function httpBridge(): OpfApi {
     slice: nope,
     loadDemo: async () => {
       await fetch(api("act"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "replaceData", args: [demoFarm().data] }) });
+    },
+    farmConnection: async () => {
+      const r = await fetch(api("network"));
+      if (!r.ok) throw new Error("Farm connection settings are local to the OPF app.");
+      return await r.json() as FarmConnectionInfo;
+    },
+    configureFarm: async config => {
+      const r = await fetch(api("network"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) });
+      return await r.json() as Result<null>;
     },
     updateState: () => get<UpdateInfo | null>("update", null),
     discover: () => get<FoundPrinter[]>("discover", []),

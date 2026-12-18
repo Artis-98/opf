@@ -3,6 +3,8 @@ import type { OpfApi, UpdateInfo } from "./api";
 import type { Snapshot } from "../core/types";
 
 const api: OpfApi = {
+  farmConnection: () => ipcRenderer.invoke("opf:farmConnection"),
+  configureFarm: config => ipcRenderer.invoke("opf:configureFarm", config),
   snapshot: () => ipcRenderer.invoke("opf:snapshot"),
   act: (name, ...args) => ipcRenderer.invoke("opf:act", name, args),
   onUpdate: (cb) => {

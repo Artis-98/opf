@@ -55,7 +55,7 @@ folder is the same `%APPDATA%\OPF`. Keep `package.json`'s `version` in step with
 Farm-only changes reach installed copies without an installer (`src/main/farm-update.ts`, `src/main/boot.ts`):
 
 - `node scripts/publish-farm-update.cjs` (on the owner's PC, after bumping `version` in package.json) builds the
-  farm, zips `out/`, `resources/` and package.json, signs the manifest `farm.json` with the key in
+  farm, zips `out/`, `resources/`, package.json and package-lock.json, signs the manifest `farm.json` with the key in
   `%APPDATA%\IITEG\OPF\farm-update-key.pem` (on that PC only; the public half is in farm-update.ts) and uploads
   both to the GitHub prerelease `farm-latest`, then tags `farm-v<version>`. `--dry` builds and signs only.
 - An installed farm with the same runtime packages (`scripts/deps-fingerprint.cjs`: the `dependencies`, which is
@@ -69,6 +69,24 @@ Farm-only changes reach installed copies without an installer (`src/main/farm-up
   `--user-data-dir` (put `{"chosen":true}` in its start-with-windows.json so it adds no Windows start-up entry).
 
 ## OPF Slicer (the rest of this repository)
+
+### Shared farms (0.2.4)
+
+`main/host.ts` selects a local farm, a LAN host or a client using `network.json`
+in the data directory. Client mode never starts local printer drivers or inbox
+polling. `main/farm-network.ts` mirrors the remote snapshot and proxies uploads,
+downloads and actions; update/restart and network controls remain per PC.
+Keep the localhost API compatible with the native slicer so farm-only updates
+can add connectivity without an installer. A lost host must stay offline and
+must never fall back to local printer control.
+
+`main/farm-transfer.ts` copies farm data and referenced files into an empty
+host, rewriting paths and preserving the destination API credentials. Original
+local files remain intact. Home Assistant runs the headless server from
+`../home-assistant/opf_server`; `/data` is persistent. Its pinned server ZIP is
+published separately from the rotating `farm-latest` feed. The small public
+`Artis-98/opf-home-assistant` repository is the `home-assistant/` subtree, so
+Supervisor does not clone the full native slicer repository.
 
 The OrcaSlicer fork the owner uses: tabs Farm, Timeline, Prepare, Preview. Farm
 and Timeline load this web page with `?embed=farm|timeline&theme=dark|light`;
