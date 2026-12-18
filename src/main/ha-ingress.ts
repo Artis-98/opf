@@ -29,9 +29,10 @@ export function ingressHandler(farmPort: number, token: string) {
   };
 }
 
-export function startIngress(port: number, farmPort: number, token: string) {
+/** `bind` is the app's address Supervisor connects to: on the host network, its gateway side, not the LAN. */
+export function startIngress(port: number, farmPort: number, token: string, bind = "0.0.0.0") {
   const server = createServer(ingressHandler(farmPort, token));
   server.on("error", e => console.error("Home Assistant ingress:", e.message));
-  server.listen(port, "0.0.0.0");
+  server.listen(port, bind);
   return () => stopApi(server);
 }

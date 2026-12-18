@@ -5,7 +5,7 @@ import { isIP } from "node:net";
 import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import type { Snapshot, PlateJob } from "../core/types";
+import type { Snapshot, SnapshotUpdate, PlateJob } from "../core/types";
 import type { FarmConnectionConfig, FarmConnectionInfo, Result } from "../preload/api";
 
 export function farmAddress(value: string): string {
@@ -62,26 +62,38 @@ export class RemoteFarm {
     }
     return response;
   }
-  async check(): Promise<Snapshot> {
-    const result = await (await this.fetch("/api/v1/ui/snapshot", { signal: AbortSignal.timeout(5000) })).json() as Snapshot;
-    if (!result?.data?.printers || result.connection?.mode !== "host") throw new Error("Turn on Share this farm on the main farm first. A connection to another client is not supported.");
+  /** The main farm's snapshot; with `rev` (the version this PC has) it leaves out the saved farm if that is unchanged. */
+  async check(rev = ""): Promise<SnapshotUpdate> {
+    const query = rev ? `?rev=${encodeURIComponent(rev)}` : "";
+    const result = await (await this.fetch("/api/v1/ui/snapshot" + query, { signal: AbortSignal.timeout(rev ? 15_000 : 5000) })).json() as SnapshotUpdate;
+    if (!(result?.data?.printers || (rev && result?.rev === rev)) || result.connection?.mode !== "host") throw new Error("Turn on Share this farm on the main farm first. A connection to another client is not supported.");
     return result;
   }
   snapshot() { return structuredClone(this.cached); }
   start() { void this.poll(); this.timer = setInterval(() => void this.poll(), 2000); }
   stop() { this.stopped = true; if (this.timer) clearInterval(this.timer); }
+  /** Asks every 2 s, but the farm itself (megabytes with history pictures) only comes when it changed, and the
+   *  windows hear only of real changes, plus every 30 s for Timeline's predictions, as on the main farm. */
   private async poll() {
     if (this.polling || this.stopped) return;
     this.polling = true;
+    let changed = false;
     try {
-      const snap = await this.check();
-      this.cached = { ...snap, connection: { mode: "client", address: this.config.address, connected: true } };
+      const update = await this.check(this.cached.connection?.connected ? this.cached.rev ?? "" : "");
+      const fresh = !!update.data;
+      // A printer's report time changes with every report, even when nothing on screen does.
+      const shown = (live: Snapshot["live"]) => JSON.stringify(live, (key, value) => key === "updatedAt" ? undefined : value);
+      changed = fresh || !this.cached.connection?.connected || shown(update.live) !== shown(this.cached.live) || Date.now() - this.lastSent >= 30_000;
+      this.cached = { ...update, data: update.data ?? this.cached.data, connection: { mode: "client", address: this.config.address, connected: true } };
     } catch (e) {
-      this.cached.connection = { mode: "client", address: this.config.address, connected: false, error: `Cannot reach the shared farm. ${(e as Error).message}` };
+      const error = `Cannot reach the shared farm. ${(e as Error).message}`;
+      changed = this.cached.connection?.connected !== false || this.cached.connection.error !== error;
+      this.cached.connection = { mode: "client", address: this.config.address, connected: false, error };
       this.cached.live = Object.fromEntries(Object.entries(this.cached.live).map(([id, live]) => [id, { ...live, status: "offline", error: "Shared farm connection lost. This schedule is not live." }]));
     } finally { this.polling = false; }
-    if (!this.stopped) this.changed(this.snapshot());
+    if (changed && !this.stopped) { this.lastSent = Date.now(); this.changed(this.snapshot()); }
   }
+  private lastSent = 0;
   async act(name: string, args: unknown[]): Promise<Result<unknown>> {
     try {
       if (name === "enqueue" && (args[1] as PlateJob)?.file) {

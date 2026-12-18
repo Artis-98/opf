@@ -159,4 +159,37 @@ describe("copying an existing farm to an empty server", () => {
     const updates = await fetch(client.url + "/api/v1/ui/update");
     expect(await updates.json()).toBeNull();
   });
+  it("sends a connected PC the farm itself only when it changed", async () => {
+    const main = await setup("host");
+    const id = main.host.farm.addPrinter({ name: "Mirdza", model: "A1", driver: "simulator" });
+    const auth = { headers: { Authorization: "Bearer test-access-code" } };
+    const full = await (await fetch(main.url + "/api/v1/ui/snapshot", auth)).json() as Snapshot;
+    expect(full.rev).toBeTruthy();
+    const same = await (await fetch(`${main.url}/api/v1/ui/snapshot?rev=${full.rev}`, auth)).json() as Snapshot;
+    expect(same.data).toBeUndefined();
+    expect(same.rev).toBe(full.rev);
+    expect(same.timeline?.printers[id]).toEqual([]);
+    main.host.farm.enqueue(id, job());
+    const changed = await (await fetch(`${main.url}/api/v1/ui/snapshot?rev=${full.rev}`, auth)).json() as Snapshot;
+    expect(changed.rev).not.toBe(full.rev);
+    expect(changed.data.queues[id][0].name).toBe("bracket");
+
+    const client = await setup("client", main.url);
+    await until(() => client.host.snapshot().data.queues[id]?.length === 1);
+    let heard = 0;
+    client.host.subscribe(() => heard++);
+    await new Promise(r => setTimeout(r, 4500));
+    expect(heard).toBe(0); // nothing changed: the windows are not sent the same farm again
+    main.host.farm.dequeue(id, 0);
+    await until(() => client.host.snapshot().data.queues[id]?.length === 0);
+    expect(heard).toBeGreaterThan(0);
+  }, 15_000);
+  it("never replaces a shared farm with the demo", async () => {
+    const main = await setup("host");
+    main.host.farm.addPrinter({ name: "Mirdza", model: "A1", driver: "simulator" });
+    const client = await setup("client", main.url);
+    await until(() => !!client.host.snapshot().connection?.connected);
+    for (const h of [main.host, client.host]) expect((await h.runAction("replaceData", [emptyFarm()])).ok).toBe(false);
+    expect(main.host.snapshot().data.printers).toHaveLength(1);
+  });
 });

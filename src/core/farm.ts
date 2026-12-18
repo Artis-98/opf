@@ -145,6 +145,17 @@ export class FarmService {
     return structuredClone({ data: this.data, live: this.live, slicer: this.opts.slicer(), demo: !!this.opts.demo });
   }
 
+  /** The snapshot without the saved farm (printers, queues, history), for a PC that already has it. */
+  liveSnapshot(): Omit<Snapshot, "data"> {
+    return structuredClone({ live: this.live, slicer: this.opts.slicer(), demo: !!this.opts.demo });
+  }
+
+  /** Goes up every time the saved farm changes; printer reports alone do not change it. */
+  get revision(): number {
+    return this.rev;
+  }
+  private rev = 0;
+
   subscribe(cb: (s: Snapshot) => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
@@ -152,7 +163,10 @@ export class FarmService {
 
   /** Save if the farm itself changed, and tell windows soon, coalescing bursts of printer updates. */
   private changed(persist: boolean) {
-    if (persist) this.opts.persist(this.data);
+    if (persist) {
+      this.rev++;
+      this.opts.persist(this.data);
+    }
     if (this.emitTimer) return;
     this.emitTimer = setTimeout(() => {
       this.emitTimer = null;

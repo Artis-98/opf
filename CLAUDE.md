@@ -76,6 +76,9 @@ Farm-only changes reach installed copies without an installer (`src/main/farm-up
 in the data directory. Client mode never starts local printer drivers or inbox
 polling. `main/farm-network.ts` mirrors the remote snapshot and proxies uploads,
 downloads and actions; update/restart and network controls remain per PC.
+A PC asks every 2 s with `/api/v1/ui/snapshot?rev=`; the host leaves `data` (megabytes with
+history thumbnails) out while its `rev` (`FarmService.revision`, raised on every save) is unchanged,
+and the PC tells its windows only of changes. The demo (`replaceData`) never replaces a shared farm.
 Keep the localhost API compatible with the native slicer so farm-only updates
 can add connectivity without an installer. A lost host must stay offline and
 must never fall back to local printer control.

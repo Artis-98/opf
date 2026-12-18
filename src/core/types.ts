@@ -206,8 +206,13 @@ export interface SlicerInfo {
 export interface Snapshot {
   timeline?: { timeZone: string; printers: Record<string, { jobId: string; start: string; end: string; current: boolean }[]> };
   connection?: { mode: "local" | "host" | "client"; address: string; connected: boolean; error?: string };
+  /** A shared farm's version of `data`: a connected PC that has this version gets the snapshot without it. */
+  rev?: string;
   data: FarmData;
   live: Record<string, LiveState>;
   slicer: SlicerInfo;
   demo: boolean;
 }
+
+/** What a shared farm sends a connected PC: `data` only when the PC's version (`?rev=`) is out of date. */
+export type SnapshotUpdate = Omit<Snapshot, "data"> & { data?: FarmData };
