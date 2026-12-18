@@ -1,3 +1,7 @@
+# 0.2.15
+
+- Klipper printers through Moonraker, including the Snapmaker U1, Voron and Creality K1.
+
 # 0.2.14
 
 - Printer cameras live from the Farm cards (Bambu Lab), stopping by themselves after 10 minutes. The page shows only Farm and Timeline.
