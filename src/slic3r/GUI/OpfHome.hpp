@@ -5,6 +5,7 @@
 #include <wx/string.h>
 
 class wxBoxSizer;
+class wxWrapSizer;
 class wxSimplebook;
 class wxWebView;
 class wxWebViewEvent;
@@ -43,7 +44,7 @@ private:
     Button*         m_menu_printables{nullptr};
     wxSimplebook*   m_book{nullptr};
     wxPanel*        m_recent{nullptr};
-    wxBoxSizer*     m_recent_list{nullptr};
+    wxWrapSizer*    m_recent_list{nullptr};
     wxPanel*        m_online{nullptr};
     TextInput*      m_search{nullptr};
     ScalableButton* m_back{nullptr};

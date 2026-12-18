@@ -1496,7 +1496,8 @@ void PlaterPresetComboBox::update()
                 heading = true;
             }
             const int index = Append(from_u8(p.name), wxNullBitmap);
-            SetItemAlias(index, from_u8(preset->name));
+            // As OrcaSlicer's own printer entries: the printer model; picking it selects that model's profile.
+            SetItemAlias(index, from_u8(preset->config.opt_string("printer_model")));
             set_label_marker(index, LABEL_ITEM_PRINTER_MODELS);
             SetItemTooltip(index, from_u8(p.model + (p.status.empty() ? "" : " · " + p.status)));
             m_opf_items[index] = p.id;

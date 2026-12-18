@@ -1,5 +1,6 @@
 #include "OpfHome.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <string>
 #include <vector>
@@ -8,7 +9,11 @@
 #include <boost/log/trivial.hpp>
 #include <boost/system/error_code.hpp>
 #include <wx/filename.h>
+#include <wx/image.h>
+#include <wx/mstream.h>
 #include <wx/simplebook.h>
+#include <wx/statbmp.h>
+#include <wx/wrapsizer.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/stdpaths.h>
@@ -22,6 +27,7 @@
 #include "Widgets/TextInput.hpp"
 #include "Widgets/WebView.hpp"
 #include "libslic3r/AppConfig.hpp"
+#include "libslic3r/Format/bbs_3mf.hpp"
 #include "wxExtensions.hpp"
 
 namespace Slic3r {
@@ -100,7 +106,7 @@ OpfHome::OpfHome(wxWindow* parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition
     recent_title->SetBackgroundColour(page_bg);
     recent_title->SetForegroundColour(text);
     recent_sizer->Add(recent_title, 0, wxALL, FromDIP(20));
-    m_recent_list = new wxBoxSizer(wxVERTICAL);
+    m_recent_list = new wxWrapSizer(wxHORIZONTAL);
     recent_sizer->Add(m_recent_list, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(20));
     m_recent->SetSizer(recent_sizer);
     m_book->AddPage(m_recent, "");
@@ -134,6 +140,9 @@ OpfHome::OpfHome(wxWindow* parent) : wxPanel(parent, wxID_ANY, wxDefaultPosition
     online_sizer->Add(bar, 0, wxEXPAND | wxTOP | wxBOTTOM, FromDIP(8));
     m_browser = WebView::CreateWebView(m_online, "");
     if (m_browser) {
+        // As an ordinary browser. With Bambu Studio's name in it (OrcaSlicer's web views say BBL-Slicer), MakerWorld shows
+        // its layout for inside Bambu Studio, whose clicks only send messages to Bambu Studio: nothing opens here.
+        m_browser->SetUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0");
         m_browser->Bind(wxEVT_WEBVIEW_NAVIGATING, &OpfHome::on_navigating, this);
         m_browser->Bind(wxEVT_WEBVIEW_NEWWINDOW, &OpfHome::on_new_window, this);
         online_sizer->Add(m_browser, 1, wxEXPAND);
@@ -196,22 +205,62 @@ void OpfHome::fill_recent()
     m_recent_list->Clear(true);
     MainFrame*                  frame = wxGetApp().mainframe;
     const std::vector<wxString> files = frame ? frame->recent_projects() : std::vector<wxString>();
-    const size_t                count = files.size();
-    for (size_t i = 0; i < count; ++i) {
+    const bool                  dark  = wxGetApp().dark_mode();
+    const wxColour              card_bg   = dark ? wxColour("#36363C") : wxColour("#F4F4F4");
+    const wxColour              text      = dark ? wxColour("#EFEFF0") : wxColour("#262E30");
+    const wxColour              text_soft = dark ? wxColour("#9A9A9F") : wxColour("#6B6B6B");
+    const int                   side      = FromDIP(170);
+    // A card per project: the preview picture the project file carries, its name and its folder.
+    for (size_t i = 0; i < files.size(); ++i) {
         const wxString path = files[i];
-        auto*          b    = new Button(m_recent, wxFileName(path).GetName());
-        b->SetStyle(ButtonStyle::Regular, ButtonType::Expanded);
-        b->SetToolTip(path);
-        b->Bind(wxEVT_BUTTON, [i, path](wxCommandEvent&) {
+        auto*          card = new wxPanel(m_recent);
+        card->SetBackgroundColour(card_bg);
+        card->SetToolTip(path);
+        auto*    v = new wxBoxSizer(wxVERTICAL);
+        wxBitmap picture;
+        if (wxFileExists(path)) {
+            const std::string png = bbs_3mf_get_thumbnail(into_u8(path).c_str());
+            wxMemoryInputStream in(png.data(), png.size());
+            wxImage             image;
+            if (!png.empty() && image.LoadFile(in, wxBITMAP_TYPE_PNG) && image.IsOk()) {
+                const double scale = std::min(double(side) / image.GetWidth(), double(side) / image.GetHeight());
+                image.Rescale(std::max(1, int(image.GetWidth() * scale)), std::max(1, int(image.GetHeight() * scale)), wxIMAGE_QUALITY_HIGH);
+                picture = wxBitmap(image);
+            }
+        }
+        wxWindow* shown;
+        if (picture.IsOk())
+            shown = new wxStaticBitmap(card, wxID_ANY, picture, wxDefaultPosition, wxSize(side, side));
+        else {
+            // No picture (an STL, or a project saved without one): the file type in its place.
+            auto* none = new wxStaticText(card, wxID_ANY, wxFileName(path).GetExt().Upper(), wxDefaultPosition, wxSize(side, side), wxALIGN_CENTRE_HORIZONTAL | wxST_NO_AUTORESIZE);
+            none->SetFont(Label::Head_16);
+            none->SetForegroundColour(text_soft);
+            shown = none;
+        }
+        v->Add(shown, 0, wxALL, FromDIP(8));
+        auto* name = new wxStaticText(card, wxID_ANY, wxFileName(path).GetName(), wxDefaultPosition, wxSize(side, -1), wxST_ELLIPSIZE_END);
+        name->SetFont(Label::Body_13);
+        name->SetForegroundColour(text);
+        v->Add(name, 0, wxLEFT | wxRIGHT, FromDIP(8));
+        auto* where = new wxStaticText(card, wxID_ANY, wxFileName(path).GetPath(), wxDefaultPosition, wxSize(side, -1), wxST_ELLIPSIZE_START);
+        where->SetFont(Label::Body_10);
+        where->SetForegroundColour(text_soft);
+        v->Add(where, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(8));
+        card->SetSizer(v);
+        const auto open = [i, path](wxMouseEvent&) {
             // After the click has finished: opening a project shows Prepare.
             wxGetApp().CallAfter([i, path] { if (MainFrame* f = wxGetApp().mainframe) f->open_recent_project(i, path); });
-        });
-        m_recent_list->Add(b, 0, wxEXPAND | wxBOTTOM, FromDIP(6));
+        };
+        for (wxWindow* w : {static_cast<wxWindow*>(card), shown, static_cast<wxWindow*>(name), static_cast<wxWindow*>(where)}) {
+            w->Bind(wxEVT_LEFT_UP, open);
+            w->SetCursor(wxCursor(wxCURSOR_HAND));
+        }
+        m_recent_list->Add(card, 0, wxRIGHT | wxBOTTOM, FromDIP(14));
     }
-    if (count == 0) {
+    if (files.empty()) {
         auto* none = new wxStaticText(m_recent, wxID_ANY, _L("Projects you open show here."));
-        none->SetBackgroundColour(m_recent->GetBackgroundColour());
-        none->SetForegroundColour(wxGetApp().dark_mode() ? wxColour("#9A9A9F") : wxColour("#6B6B6B"));
+        none->SetForegroundColour(text_soft);
         m_recent_list->Add(none, 0, wxTOP, FromDIP(4));
     }
     m_recent->Layout();
