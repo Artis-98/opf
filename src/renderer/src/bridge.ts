@@ -16,6 +16,8 @@ declare global {
     opfShowJob?: (jobId: string) => void;
     /** OPF Slicer calls this to say something in the farm page, such as how many plates went where. */
     opfToast?: (text: string, error?: boolean) => void;
+    /** OPF Slicer: a farm printer picked in Prepare's printer list. */
+    opfPick?: (printerId: string) => void;
   }
 }
 
