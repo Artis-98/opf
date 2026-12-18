@@ -4,7 +4,7 @@ Run the farm on your always-on Home Assistant machine. OPF on each PC connects
 to the same printers, queues and timeline, while Prepare and Preview stay on
 the PC. Your PCs can then be switched off.
 
-[![Add OPF to Home Assistant](https://my.home-assistant.io/badges/supervisor_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FArtis-98%2Fopf-home-assistant)
+[![Add OPF to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FArtis-98%2Fopf-home-assistant)
 
 Requires Home Assistant OS or another installation with Supervisor and the
 app/add-on store. Install **OPF Server** from this repository, then follow
