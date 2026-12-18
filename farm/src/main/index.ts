@@ -19,7 +19,7 @@ import { discoverPrinters } from "./discover";
 import icon from "../../resources/icon.png?asset";
 import trayIcon from "../../resources/tray.png?asset";
 
-let win: BrowserWindow | null = null;
+
 let mini: Mini | null = null;
 let farm: FarmService;
 // Started without a window (launch.cjs --background, by OPF Slicer, the desktop icon or Windows
@@ -35,40 +35,21 @@ const factory: DriverFactory = makeDriverFactory(() => farm?.settings.simSpeed ?
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (e: unknown): Result<never> => ({ ok: false, error: (e as Error)?.message ?? String(e) });
 
+/**
+ * OPF's window is OPF Slicer. The farm has no window of its own (the standalone one is gone for good): it runs
+ * by the clock and serves the page OPF Slicer's Farm and Timeline tabs show. A PC without OPF Slicer gets that
+ * page in its browser.
+ */
 function showWindow() {
-  if (!win) return createWindow();
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-}
-
-function createWindow() {
-  win = new BrowserWindow({
-    width: 1480,
-    height: 920,
-    minWidth: 1080,
-    minHeight: 680,
-    title: "OPF",
-    icon,
-    backgroundColor: "#15181a",
-    autoHideMenuBar: true,
-    webPreferences: { preload: join(__dirname, "../preload/index.js"), sandbox: false, contextIsolation: true },
-  });
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
-    return { action: "deny" };
-  });
-  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
-  else void win.loadFile(join(__dirname, "../renderer/index.html"));
-  win.on("closed", () => (win = null));
-}
-
-/** The full OPF: OPF Slicer once it is known, otherwise OPF's own farm window. */
-function openFull() {
   const slicer = slicerExe();
-  if (slicer) spawn(slicer, [], { cwd: dirname(slicer), detached: true, stdio: "ignore" }).unref();
-  else showWindow();
+  if (slicer) {
+    // OPF Slicer runs one window: starting it again brings that one forward.
+    spawn(slicer, [], { cwd: dirname(slicer), detached: true, stdio: "ignore" }).unref();
+    return;
+  }
+  void shell.openExternal(`http://127.0.0.1:${farm?.settings.api.port ?? 7878}/`);
 }
+const openFull = showWindow;
 
 /** To every OPF window: the farm window and the small one by the clock. */
 function broadcast(channel: string, value: unknown) {
@@ -141,7 +122,7 @@ function watchForUpdates(): Updates {
       }
       if (!fromGit) return;
       // Without its window when none is open: the small OPF by the clock comes back by itself.
-      restartThroughLauncher(root, !win);
+      restartThroughLauncher(root, true);
       app.quit();
     },
     /** The farm is up: a small update that started it works, and what it changed is shown once. */
@@ -233,7 +214,7 @@ app.whenReady().then(() => {
   ipcMain.handle("opf:act", (_e, name: string, args: unknown[]) => host.runAction(name, args));
 
   ipcMain.handle("opf:openModels", async () => {
-    const r = await dialog.showOpenDialog(win!, {
+    const r = await dialog.showOpenDialog({
       title: "Add models to the plate",
       properties: ["openFile", "multiSelections"],
       filters: [{ name: "3D models", extensions: ["stl", "3mf", "obj"] }],
@@ -243,7 +224,7 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle("opf:pickProfile", async () => {
-    const r = await dialog.showOpenDialog(win!, {
+    const r = await dialog.showOpenDialog({
       title: "Choose a profile exported from Bambu Studio or OrcaSlicer",
       properties: ["openFile"],
       filters: [{ name: "Slicer profile", extensions: ["json"] }],
@@ -281,7 +262,7 @@ app.whenReady().then(() => {
     preload: join(__dirname, "../preload/index.js"),
     page: { url: process.env.ELECTRON_RENDERER_URL, file: join(__dirname, "../renderer/index.html") },
     openFull,
-    openWindow: showWindow,
+
     hasSlicer: () => slicerExe() !== null,
     updates,
   });
@@ -290,13 +271,11 @@ app.whenReady().then(() => {
     openFull();
   });
 
-  if (!background) createWindow();
+  if (!background) showWindow();
   updates.cameUp();
   app.on("activate", showWindow);
 });
 
 app.on("window-all-closed", () => {
-  // The farm keeps running in the small OPF by the clock; its menu quits OPF. Linux desktops do not
-  // all show tray icons, so there closing the window quits, unless OPF started without one.
-  if (process.platform === "linux" && !background) app.quit();
+  // The farm has no window of its own: closing the popup by the clock leaves it running; its menu quits OPF.
 });
