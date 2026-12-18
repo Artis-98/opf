@@ -143,6 +143,24 @@ describe("copying an existing farm to an empty server", () => {
     expect(() => exportFarm(data)).toThrow(/missing/);
     expect(() => importFarm(zipSync({ "../escape": strToU8("bad") }), emptyFarm(), dir())).toThrow(/Invalid farm archive/);
   });
+  it("always copies the whole queue, and past prints' files newest first while they fit", () => {
+    const d = dir(), file = (name: string, kb: number) => { const p = join(d, name); writeFileSync(p, Buffer.alloc(kb * 1024)); return p; };
+    const data = emptyFarm();
+    data.queues.p = [{ ...job(), id: "q", file: file("queued.gcode.3mf", 300) }];
+    data.history = [
+      { printerId: "p", endedAt: 2, outcome: "done", job: { ...job(), id: "new", file: file("new.gcode.3mf", 300) } },
+      { printerId: "p", endedAt: 1, outcome: "done", job: { ...job(), id: "old", file: file("old.gcode.3mf", 300) } },
+      { printerId: "p", endedAt: 0, outcome: "done", job: { ...job(), id: "gone", file: join(d, "deleted.gcode.3mf") } },
+    ];
+    const limit = 1_000_000 + 700 * 1024 + Buffer.byteLength(JSON.stringify(data));
+    const copied = importFarm(exportFarm(data, limit), emptyFarm(), dir()).data;
+    expect(existsSync(copied.queues.p[0].file!)).toBe(true);
+    expect(existsSync(copied.history[0].job.file!)).toBe(true);
+    expect(copied.history[1].job.file).toBeNull();
+    expect(copied.history[2].job.file).toBeNull();
+    expect(copied.history.map(h => h.job.id)).toEqual(["new", "old", "gone"]);
+    expect(() => exportFarm(data, 1_000_000 + 100 * 1024 + Buffer.byteLength(JSON.stringify(data)))).toThrow(/waiting plates/);
+  });
   it("imports through the authenticated host API and keeps PC-local controls off the shared proxy", async () => {
     const main = await setup("host"); const source = emptyFarm(); source.queues.p = [job()];
     const archive = exportFarm(source);

@@ -93,7 +93,7 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
         if (input.copyFarm) {
           if (network.mode === "client") throw new Error("Copy the farm from its current host, not from a connected client.");
           const bytes = exportFarm(farm.snapshot().data);
-          const response = await (await check.fetch("/api/v1/ui/farm-transfer", { method: "POST", body: Buffer.from(bytes), headers: { "Content-Type": "application/zip" } })).json() as Result<unknown>;
+          const response = await (await check.fetch("/api/v1/ui/farm-transfer", { method: "POST", body: Buffer.from(bytes), headers: { "Content-Type": "application/zip" }, signal: AbortSignal.timeout(15 * 60_000) })).json() as Result<unknown>;
           if (!response.ok) throw new Error(response.error);
         }
       }

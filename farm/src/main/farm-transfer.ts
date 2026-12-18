@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync, writeFileSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { strToU8, strFromU8, zipSync, unzipSync } from "fflate";
@@ -7,20 +7,37 @@ import type { FarmData, PlateJob } from "../core/types";
 export const MAX_TRANSFER = 256 * 1024 * 1024;
 const jobs = (data: FarmData): PlateJob[] => [...Object.values(data.current).filter((j): j is PlateJob => !!j), ...Object.values(data.queues).flat(), ...data.history.map(h => h.job)];
 
-export function exportFarm(data: FarmData): Uint8Array {
+/**
+ * The whole farm in one archive: every waiting plate and every plate on a printer with its files, always.
+ * Past prints keep their names, pictures and times; their files come along newest first while the archive stays
+ * under `limit` (the server holds it in memory: Home Assistant may be a Raspberry Pi). Older ones stay on this PC.
+ */
+export function exportFarm(data: FarmData, limit = MAX_TRANSFER): Uint8Array {
   const copy = structuredClone(data);
   const files: Record<string, Uint8Array> = {};
   const paths: Record<string, string> = {};
-  let total = 0;
-  for (const job of jobs(copy)) for (const key of ["file", "project"] as const) {
+  // The farm itself (history pictures can be megabytes) goes in the same archive.
+  let total = Buffer.byteLength(JSON.stringify(copy)) + 1_000_000;
+  const add = (path: string, size: number) => {
+    const entry = `files/${Object.keys(paths).length}-${basename(path).replace(/[^A-Za-z0-9._-]/g, "_")}`;
+    paths[path] = entry; files[entry] = readFileSync(path); total += size;
+  };
+  const working = [...Object.values(copy.current).filter((j): j is PlateJob => !!j), ...Object.values(copy.queues).flat()];
+  for (const job of working) for (const key of ["file", "project"] as const) {
     const path = job[key];
     if (!path || paths[path]) continue;
     if (!existsSync(path)) throw new Error(`Cannot copy ${job.name}: its ${key} is missing. Your local farm has not been changed.`);
-    const content = readFileSync(path);
-    total += content.length;
-    if (total > MAX_TRANSFER) throw new Error("This farm's files exceed the 256 MB transfer limit. Connect without copying, or transfer a smaller queue first.");
-    const entry = `files/${Object.keys(paths).length}-${basename(path).replace(/[^A-Za-z0-9._-]/g, "_")}`;
-    paths[path] = entry; files[entry] = content;
+    const size = statSync(path).size;
+    if (total + size > limit) throw new Error(`The waiting plates' files are over ${Math.round(limit / 1048576)} MB. Connect without copying, or send some plates to the server after connecting.`);
+    add(path, size);
+  }
+  for (const { job } of copy.history) for (const key of ["file", "project"] as const) {
+    const path = job[key];
+    if (!path || paths[path]) continue;
+    const size = existsSync(path) ? statSync(path).size : Infinity;
+    if (total + size <= limit) add(path, size);
+    else if (key === "file") job.file = null;
+    else delete job.project;
   }
   files["farm.json"] = strToU8(JSON.stringify({ data: copy, paths }));
   return zipSync(files, { level: 0 });
