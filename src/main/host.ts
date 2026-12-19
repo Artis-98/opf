@@ -20,6 +20,7 @@ import type { Snapshot, SnapshotUpdate } from "../core/types";
 import type { SlicerInfo } from "../core/types";
 import type { Result } from "../preload/api";
 import { findSlicer } from "./slicer";
+import { bundledProfiles, findOpfSlicer } from "./make-plate";
 import { loadFarm, makeSaver } from "./store";
 import { startApi, stopApi, type UpdateHooks } from "./api";
 import { reportStatus, startInboxSource, stopInboxSource } from "./inbox-source";
@@ -158,6 +159,12 @@ export function startHost(opts: { dataDir: string; factory: DriverFactory; uiRoo
     stopApi(api);
     api = startApi(farm, { host: opts.host ?? (network.mode === "host" ? "0.0.0.0" : "127.0.0.1"), uiRoot, uploads: join(opts.dataDir, "uploads"), act: runAction, updates: opts.updates,
       snapshot, snapshotSince, subscribe, remote, network: connection, hello: () => farmHello(network.mode), local: localThings,
+      // Slicing for /plates/make happens on a PC with OPF Slicer, never on a server without one.
+      make: network.mode === "host" && !findOpfSlicer(opts.dataDir, farm.settings.slicerPath) ? undefined : {
+        slicerPath: () => findOpfSlicer(opts.dataDir, farm.settings.slicerPath),
+        profilesDir: bundledProfiles(),
+        workDir: join(opts.dataDir, "uploads", "make"),
+      },
       importFarm: network.mode === "host" ? archive => {
         const imported = importFarm(archive, farm.snapshot().data, join(opts.dataDir, "uploads"));
         try { farm.replaceData(imported.data); saver.flush(); } catch (e) { imported.cleanup(); throw e; }

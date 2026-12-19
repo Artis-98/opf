@@ -19,7 +19,7 @@
 // The API for other software always needs it.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import busboy from "busboy";
 import { schedulePrinter } from "../core/schedule";
@@ -35,6 +35,7 @@ import { findFarms, type RemoteFarm } from "./farm-network";
 import { MAX_TRANSFER, type FarmManifest } from "./farm-transfer";
 import { Cameras } from "./camera";
 import type { Change, UpdateState } from "./updater";
+import { MakeError, makePlate, type MakeDeps, type ModelFile } from "./make-plate";
 
 export interface ServerOptions {
   /** 127.0.0.1 keeps OPF to this computer. */
@@ -66,6 +67,8 @@ export interface ServerOptions {
   };
   /** GET /api/v1/hello: what this farm tells other PCs looking for shared farms. */
   hello?: () => object;
+  /** POST /api/v1/plates/make: slicing model files on this PC. Left out where OPF cannot slice. */
+  make?: Pick<MakeDeps, "slicerPath" | "profilesDir" | "workDir" | "slice">;
 }
 
 export interface UpdateHooks {
@@ -185,6 +188,48 @@ function receiveUpload(req: IncomingMessage, dir: string, maxFiles = 1): Promise
     bb.on("error", reject);
     bb.on("close", () => {
       Promise.all(writing).then(() => (Object.keys(up.files).length ? resolvePromise(up) : reject(new Error("No file in the upload."))), reject);
+    });
+    req.pipe(bb);
+  });
+}
+
+/**
+ * Model files for /plates/make: each in a "file" field (repeat it for more parts), with "copies" fields in the
+ * same order (one "copies" for all of them, or none for one of each), and name, printer, material.
+ */
+function receiveModels(req: IncomingMessage, dir: string): Promise<{ fields: Record<string, string>; files: ModelFile[] }> {
+  return new Promise((resolvePromise, reject) => {
+    mkdirSync(dir, { recursive: true });
+    const fields: Record<string, string> = {}, copies: string[] = [], files: ModelFile[] = [];
+    const writing: Promise<void>[] = [];
+    let refused: MakeError | null = null;
+    let bb: busboy.Busboy;
+    try {
+      bb = busboy({ headers: req.headers, limits: { fileSize: 512 * 1024 ** 2, files: 50 } });
+    } catch {
+      return reject(new MakeError("bad_request", "Send the model files as multipart/form-data."));
+    }
+    bb.on("field", (name, value) => { if (name === "copies") copies.push(value); else fields[name] = value; });
+    bb.on("file", (_name, stream, info) => {
+      const filename = info.filename || "part.stl";
+      const ext = /\.(stl|obj|3mf)$/i.exec(filename)?.[0].toLowerCase();
+      if (!ext) { stream.resume(); refused ??= new MakeError("bad_request", `${filename}: OPF takes STL, OBJ or 3MF model files.`); return; }
+      const path = join(dir, `model-${newId("")}${ext}`);
+      files.push({ name: filename, path, copies: 1 });
+      const out = createWriteStream(path);
+      writing.push(new Promise((ok, fail) => { out.on("finish", ok); out.on("error", fail); }));
+      stream.pipe(out);
+    });
+    bb.on("error", reject);
+    bb.on("close", () => {
+      Promise.all(writing).then(() => {
+        if (refused) { removeUploads(dir, files.map((x) => x.path)); return reject(refused); }
+        files.forEach((file, i) => {
+          const n = Math.floor(Number(copies[i] ?? copies[copies.length - 1] ?? 1));
+          file.copies = Number.isFinite(n) && n >= 1 ? Math.min(n, 200) : 1;
+        });
+        resolvePromise({ fields, files });
+      }, reject);
     });
     req.pipe(bb);
   });
@@ -372,6 +417,37 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
         if (!isLoopback(req)) return send(res, 403, { ok: false, error: "Search from OPF on this computer." });
         return send(res, 200, await findFarms());
       }
+      if (url.pathname === "/api/v1/plates/make" && req.method === "POST") {
+        if (!local) return send(res, 401, { ok: false, error: "Send Authorization: Bearer <token> from OPF's Settings." });
+        if (!opts.make) return send(res, 501, { ok: false, code: "no_slicer", error: "This OPF cannot slice: OPF Slicer is not on this computer. Ask OPF on the PC that has OPF Slicer." });
+        const work = join(opts.uploads, "make");
+        let got: Awaited<ReturnType<typeof receiveModels>> | null = null;
+        try {
+          got = await receiveModels(req, work);
+          const port = (server.address() as import("node:net").AddressInfo).port;
+          const made = await makePlate({ files: got.files, name: str(got.fields.name), printer: str(got.fields.printer), material: str(got.fields.material) }, {
+            ...opts.make,
+            view: () => { const s = opts.snapshot?.() ?? farm.snapshot(); return { data: s.data, live: s.live }; },
+            // Through this server's own Send to farm, so a shared farm gets it the same way.
+            queue: async ({ file, project, name, printer }) => {
+              const form = new FormData();
+              form.append("file", new Blob([readFileSync(file)]), "plate.gcode.3mf");
+              form.append("project", new Blob([readFileSync(project)]), "project.3mf");
+              form.append("name", name);
+              form.append("printer", printer);
+              const r = await (await fetch(`http://127.0.0.1:${port}/api/v1/ui/plates`, { method: "POST", body: form })).json() as Result<{ job: { id: string; name: string } }>;
+              if (!r.ok) throw new MakeError("no_printer", r.error, 409);
+              return r.value.job;
+            },
+          });
+          return send(res, 200, { ok: true, value: made });
+        } catch (e) {
+          const m = e instanceof MakeError ? e : new MakeError("slice_failed", (e as Error).message, 500);
+          return send(res, m.status, { ok: false, code: m.code, error: m.message, ...(m.fitsOn ? { fits_on: m.fitsOn } : {}) });
+        } finally {
+          removeUploads(work, got?.files.map((f) => f.path) ?? []);
+        }
+      }
       const own = ["/api/v1/ui/snapshot", "/api/v1/ui/events", "/api/v1/ui/update", "/api/v1/ui/whats-new", "/api/v1/ui/restart"];
       if (opts.remote && !own.includes(url.pathname) && (url.pathname.startsWith("/api/") || url.pathname.startsWith("/octo/"))) {
         if (!local) return send(res, 401, { error: "Access code required" });
@@ -519,6 +595,13 @@ export function startApi(farm: FarmService, opts: ServerOptions): Server | null 
           return v ? send(res, 200, v) : send(res, 404, { error: "No such printer" });
         }
         if (what === "inbox" && req.method === "GET" && !id) return send(res, 200, farm.view().data.inbox);
+        // Take a queued plate out of the queue. A plate that is printing is not queued, so this never stops a print.
+        if (what === "queue" && req.method === "DELETE" && id) {
+          const at = farm.findQueued(decodeURIComponent(id));
+          if (!at) return send(res, 404, { error: "That plate is not in any queue. A plate that is printing cannot be removed here." });
+          const r = await opts.act("dequeue", [at.printerId, at.index]);
+          return r.ok ? send(res, 200, { ok: true, value: { id } }) : send(res, 400, { error: r.error });
+        }
         if (what === "inbox" && req.method === "POST" && !id) {
           const b = (await readJson(req)) as Record<string, unknown>;
           const name = str(b.name);

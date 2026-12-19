@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, powerMonitor, shell } from "electron";
 import { execFile, spawn } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { FarmService } from "../core/farm";
@@ -19,6 +19,7 @@ import { discoverPrinters } from "./discover";
 import { findFarms } from "./farm-network";
 import icon from "../../resources/icon.png?asset";
 import trayIcon from "../../resources/tray.png?asset";
+import mcpScript from "../../mcp/opf-mcp.cjs?raw";
 
 
 let mini: Mini | null = null;
@@ -212,8 +213,17 @@ function recordLauncher() {
   });
 }
 
+/** OPF's MCP server for AI agents, as a plain file in OPF's settings folder: the installed copy is packed. */
+function writeMcpScript() {
+  const file = join(app.getPath("userData"), "opf-mcp.cjs");
+  try {
+    if (!existsSync(file) || readFileSync(file, "utf8") !== mcpScript) writeFileSync(file, mcpScript);
+  } catch { /* the folder is busy: next start */ }
+}
+
 app.whenReady().then(() => {
   recordLauncher();
+  writeMcpScript();
   const updates = watchForUpdates();
   host = startHost({ dataDir: app.getPath("userData"), factory, uiRoot: join(__dirname, "../renderer"), updates, onConnectionChange: () => { app.relaunch({ args: process.argv.slice(1) }); app.quit(); },
     pickFolder: async () => { const r = await dialog.showOpenDialog({ title: "Choose the queue folder", properties: ["openDirectory"] }); return r.canceled ? null : r.filePaths[0] ?? null; },
