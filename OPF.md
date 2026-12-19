@@ -102,3 +102,21 @@ git merge upstream/main
 ```
 
 OPF's changes are kept small and marked `// OPF:` so merges stay easy.
+
+## AI agents (MCP)
+
+`POST /api/v1/plates/make` (`farm/src/main/make-plate.ts`) takes model files (STL, OBJ, 3MF) with copies and
+an optional printer (id, name or model), material and name. It checks the parts fit the bed (a refusal names the
+printers they would fit, `fits_on`), slices with OPF Slicer's command line on this PC (arranged plate, then the
+same arrangement as a project) and queues it through `/api/v1/ui/plates`, so a PC connected to a shared farm
+slices here and queues there, and Edit opens the project. Profiles: the printer's own when set, otherwise OPF
+Slicer's own for its model, flattened by `farm/scripts/flatten-profiles.cjs` into `farm/resources/profiles`
+(the command line cannot resolve `inherits` against the installed, packed profiles). Rerun that script after
+merging OrcaSlicer profile changes. Errors carry a `code`: `does_not_fit`, `too_many`, `no_profile`,
+`no_printer`, `no_slicer`, `slice_failed`, `bad_request`.
+
+`farm/mcp/opf-mcp.cjs` is a stdio MCP server with no packages (tools: printers, make_plate, queue,
+remove_plate, status; nothing starts, pauses or stops a print). The farm writes it to `opf-mcp.cjs` in its
+settings folder on every start, because the installed farm is packed; it runs under `OPF-Farm.exe` with
+`ELECTRON_RUN_AS_NODE=1`, or plain Node 18+. Set-up for Claude Desktop, Claude Code and Codex is on the
+website, `site/agents.html`. `DELETE /api/v1/queue/<plate id>` (token) takes a queued plate out.

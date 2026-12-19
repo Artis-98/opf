@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OPF for AI agents: put parts on plates from Claude or Codex</title>
+    <meta
+      name="description"
+      content="Connect Claude Desktop, Claude Code or Codex to OPF. Ask in plain words and OPF arranges, slices and queues your parts on the right printer."
+    />
+    <link rel="canonical" href="https://opf.iiteg.com/agents.html" />
+    <meta name="theme-color" content="#f6f7f5" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css?v=024" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap nav">
+        <a class="brand" href="./" aria-label="Open Print Farm home"
+          ><img src="icon.svg" alt="" width="32" height="32" /><span
+            >OPF<span class="brand-name">Open Print Farm</span></span
+          ></a
+        >
+        <nav aria-label="Main navigation">
+          <a class="link" href="./#farm">Product</a
+          ><a class="link" href="./#printers">Printers</a
+          ><a class="link" href="changelog.html">Changelog</a
+          ><a class="nav-download" href="./#download"
+            >Download <span aria-hidden="true">↗</span></a
+          >
+        </nav>
+      </div>
+    </header>
+
+        <div class="hero" style="padding-bottom: 0">
+      <div class="wrap">
+        <h1 style="font-size: clamp(34px, 5vw, 50px)">OPF for AI agents</h1>
+        <p class="lede">
+          Ask your AI to put a part on a printer, in plain words. OPF arranges the
+          copies, slices them with OPF Slicer on your PC and puts the plate in the
+          printer's queue. You still start every print yourself.
+        </p>
+      </div>
+    </div>
+
+    <section style="padding-top: 20px">
+      <div class="wrap legal">
+        <h2 style="margin-top: 0">What it can do</h2>
+        <p>"Put three of these brackets on the A1." OPF checks the parts fit the bed,
+          arranges them, slices with that printer's profile and queues the plate, then
+          answers with the time, the grams and a picture of the plate. When a part does
+          not fit the printer you named, it says so and names the printers it would fit,
+          so your AI can ask you before using another one.</p>
+        <p>The tools: <strong>printers</strong> (what you have and what is loaded),
+          <strong>make_plate</strong>, <strong>queue</strong>, <strong>remove_plate</strong>
+          and <strong>status</strong>. Nothing starts, pauses or stops a print.</p>
+        <p>It runs on the PC with OPF and OPF Slicer, where your model files are. On a PC
+          connected to a shared farm (Home Assistant), the plate is sliced on the PC and
+          queued on the shared farm.</p>
+
+        <h2>Claude Desktop</h2>
+        <p>Settings, Developer, Edit Config, and add OPF to <code>claude_desktop_config.json</code>.
+          Use your own Windows user name in the path, then restart Claude Desktop.</p>
+        <pre><code>{
+  "mcpServers": {
+    "opf": {
+      "command": "C:\\Program Files\\OPF\\farm\\OPF-Farm.exe",
+      "args": ["C:\\Users\\YOU\\AppData\\Roaming\\OPF\\opf-mcp.cjs"],
+      "env": { "ELECTRON_RUN_AS_NODE": "1" }
+    }
+  }
+}</code></pre>
+
+        <h2>Claude Code</h2>
+        <pre><code>claude mcp add opf --env ELECTRON_RUN_AS_NODE=1 -- "C:\Program Files\OPF\farm\OPF-Farm.exe" "%APPDATA%\OPF\opf-mcp.cjs"</code></pre>
+
+        <h2>Codex</h2>
+        <p>Add this to <code>~/.codex/config.toml</code>:</p>
+        <pre><code>[mcp_servers.opf]
+command = "C:\\Program Files\\OPF\\farm\\OPF-Farm.exe"
+args = ["C:\\Users\\YOU\\AppData\\Roaming\\OPF\\opf-mcp.cjs"]
+env = { ELECTRON_RUN_AS_NODE = "1" }</code></pre>
+
+        <h2>Good to know</h2>
+        <p>OPF writes <code>opf-mcp.cjs</code> into its settings folder each time it starts, so
+          it is always the version that goes with your OPF. It needs no Node.js: OPF's own farm
+          program runs it. With Node.js 18 or newer, <code>node opf-mcp.cjs</code> works too.</p>
+        <p>Without a printer named, OPF picks the one free first that the parts fit. Without a
+          material it uses PLA. It slices with the printer's own profiles when you set them in its
+          settings, otherwise with OPF Slicer's standard 0.20 mm profile for that model.</p>
+        <p>For scripts, the same is one request: <code>POST /api/v1/plates/make</code> on
+          <code>http://127.0.0.1:7878</code>, with the model files in <code>file</code>, how many of
+          each in <code>copies</code>, and optional <code>printer</code>, <code>material</code> and
+          <code>name</code>.</p>
+      </div>
+    </section>
+
+    <footer>
+      <div class="wrap footer-main">
+        <a class="brand" href="./"
+          ><img src="icon.svg" alt="" width="28" height="28" /><span
+            >OPF<span class="brand-name">Open Print Farm</span></span
+          ></a
+        >
+        <nav aria-label="Footer navigation">
+          <a href="changelog.html">Changelog</a
+          ><a href="https://github.com/Artis-98/opf/issues">Support</a
+          ><a href="agents.html">AI agents</a
+          ><a href="licences.html">Licences</a
+          ><a href="https://github.com/Artis-98/opf">GitHub ↗</a>
+        </nav>
+      </div>
+      <div class="wrap foot-bottom">
+        <span>© 2026 IITEG · Free software under AGPL-3.0</span
+        ><span
+          >Independent software. Not affiliated with printer manufacturers or
+          OrcaSlicer.</span
+        >
+      </div>
+    </footer>
+  </body>
+</html>
