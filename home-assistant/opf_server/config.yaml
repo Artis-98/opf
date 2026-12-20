@@ -1,5 +1,5 @@
 name: OPF Server
-version: "0.3.1"
+version: "0.3.2"
 slug: opf_server
 description: Shared printers, queues and timeline for every OPF PC on your local network.
 url: https://github.com/Artis-98/opf

@@ -1,3 +1,7 @@
+# 0.3.2
+
+- AI agents can take a queued plate out (DELETE /api/v1/queue/<id>).
+
 # 0.3.1
 
 - Timeline: every queued plate, zoom, drag to move, pictures in taller rows, plates longer than the day in light yellow.
