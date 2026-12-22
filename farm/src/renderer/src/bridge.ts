@@ -128,11 +128,26 @@ function httpBridge(): OpfApi {
     updateState: () => get<UpdateInfo | null>("update", null),
     discover: () => get<FoundPrinter[]>("discover", []),
     onUpdateReady: (cb) => {
-      const t = setInterval(async () => {
+      // The Farm and Timeline tabs are pages of their own: whichever of them (or the tray, or another browser)
+      // restarted OPF, each one notices the new farm and loads its new page.
+      let first: string | undefined;
+      let asking = false;
+      const ask = async () => {
+        if (asking) return;
+        asking = true;
         const u = await get<UpdateInfo | null>("update", null);
-        if (u) cb(u);
-      }, 60_000);
-      return () => clearInterval(t);
+        asking = false;
+        if (!u) return; // closed for a moment: asked again
+        first ??= u.runtimeId;
+        if (u.runtimeId !== first) return location.reload();
+        cb(u);
+      };
+      void ask();
+      const t = setInterval(ask, 5000);
+      // A hidden tab's timers may be slowed down: ask as soon as it is looked at.
+      const seen = () => { if (!document.hidden) void ask(); };
+      document.addEventListener("visibilitychange", seen);
+      return () => { clearInterval(t); document.removeEventListener("visibilitychange", seen); };
     },
     whatsNew: () => get<Change[]>("whats-new", []),
     restart: async () => {

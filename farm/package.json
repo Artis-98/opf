@@ -14,6 +14,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "server": "electron-vite build && node out/main/server.js",
+    "try": "node scripts/try-local.cjs",
     "demo": "vite --config vite.demo.config.ts",
     "build:demo": "vite build --config vite.demo.config.ts",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",

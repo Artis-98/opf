@@ -1,3 +1,5 @@
+import type { UpdateInfo } from "../../preload/api";
+
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** "1h 05m", "42m", "30s" */
@@ -39,4 +41,12 @@ export function shortDate(iso: string | null): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
   return `${DAY[d.getDay()]} ${d.getDate()} ${d.toLocaleString("en", { month: "short" })}`;
+}
+
+/** What the one update button says. An installer closes OPF for a moment, so it does not say Restart. */
+export function updateLabel(u: UpdateInfo): string {
+  if (u.downloading) return "Downloading update…";
+  if (u.download) return `${u.changes[0]?.subject ?? "A new OPF is out"} · Download`;
+  if (u.installer) return "Update ready · Install";
+  return u.ready ? "Update ready · Restart" : "Update available · Restart";
 }

@@ -23,6 +23,8 @@ export interface UpdateState {
   /** Commits on GitHub that this copy does not have yet. */
   behind: number;
   changes: Change[];
+  /** The version of the new installer. */
+  version?: string;
   /** A new installer: the page to download it from. */
   download?: string;
   /** A newer installer on GitHub (Windows): where to download it, and its size. */
@@ -63,7 +65,7 @@ export async function checkForRelease(current: string, repo = "Artis-98/opf"): P
   if (!latest || !isNewer(latest, current)) return null;
   const summary = (release.body ?? "").trim().split(/\n\s*\n/)[0]?.replace(/\s*\n\s*/g, " ") ?? "";
   const setup = release.assets?.find((a) => /^OPF_Setup_[0-9.]+_x64\.exe$/i.test(a.name ?? "") && a.browser_download_url);
-  return { behind: 1, changes: [{ subject: `OPF ${latest} is out`, body: summary }], download: DOWNLOAD_PAGE,
+  return { behind: 1, version: latest, changes: [{ subject: `OPF ${latest} is out`, body: summary }], download: DOWNLOAD_PAGE,
     ...(setup ? { installerUrl: setup.browser_download_url, installerSize: setup.size } : {}) };
 }
 
@@ -85,19 +87,38 @@ export async function downloadInstaller(url: string, size: number | undefined, d
 }
 
 /**
- * Installs a downloaded installer: once this farm has closed, it runs silently (Windows asks to allow it; it closes
- * OPF Slicer itself), then opens OPF Slicer again, which starts the new farm.
+ * The script that installs a downloaded installer. OPF Slicer closes first, because it starts the farm again when
+ * the farm is gone: asked nicely, then after 15 seconds by force. Then the farm, then the installer runs
+ * silently (Windows asks to allow it), and OPF Slicer opens again and starts the new farm.
  */
-export function runInstaller(installer: string, slicer: string | null) {
-  const script = join(tmpdir(), "opf-update.cmd");
-  writeFileSync(script, [
+export function installScript(installer: string, slicer: string | null): string {
+  const sys = "%SystemRoot%\\System32\\";
+  return [
     "@echo off",
-    "ping -n 4 127.0.0.1 >nul",
+    `${sys}taskkill.exe /IM OPF.exe >nul 2>nul`,
+    "set /a tries=0",
+    ":closing",
+    `${sys}ping.exe -n 2 127.0.0.1 >nul`,
+    `${sys}tasklist.exe /FI "IMAGENAME eq OPF.exe" /NH 2>nul | ${sys}find.exe /I "OPF.exe" >nul || goto closed`,
+    "set /a tries+=1",
+    "if %tries% lss 15 goto closing",
+    `${sys}taskkill.exe /F /IM OPF.exe >nul 2>nul`,
+    ":closed",
+    // The farm quits by itself; this is for one that has not, or one OPF Slicer started again just before closing.
+    `${sys}ping.exe -n 3 127.0.0.1 >nul`,
+    `${sys}taskkill.exe /F /IM OPF-Farm.exe >nul 2>nul`,
+    `${sys}ping.exe -n 2 127.0.0.1 >nul`,
     // start: through the shell, so Windows can ask for the installer's permission.
     `start "" /wait "${installer}" /S`,
     ...(slicer ? [`if exist "${slicer}" start "" "${slicer}"`] : []),
     "",
-  ].join("\r\n"));
+  ].join("\r\n");
+}
+
+/** Runs installScript() on its own, so it carries on when this farm closes. */
+export function runInstaller(installer: string, slicer: string | null) {
+  const script = join(tmpdir(), "opf-update.cmd");
+  writeFileSync(script, installScript(installer, slicer));
   spawn("cmd.exe", ["/c", script], { detached: true, stdio: "ignore", windowsHide: true }).unref();
 }
 

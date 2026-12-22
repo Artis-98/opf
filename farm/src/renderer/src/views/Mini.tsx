@@ -10,7 +10,7 @@ import { filamentWarning } from "../../../core/filament";
 import type { PrinterConfig, PrinterStatus } from "../../../core/types";
 import type { UpdateInfo } from "../../../preload/api";
 import { Icon } from "../components/icons";
-import { clock, dur } from "../format";
+import { clock, dur, updateLabel } from "../format";
 import { schedule } from "./Farm";
 
 // The printers that wait for someone come first.
@@ -42,7 +42,7 @@ export function MiniView() {
         {!printers.length && <p className="muted">No printers yet. Open OPF to add them.</p>}
       </div>
       <footer className="mini-foot">
-        {update && <button className="btn" title={update.changes.map((c) => `• ${c.subject}`).join("\n")} onClick={() => void opf.restart()}>{update.download ? "New version · Download" : "Update · Restart"}</button>}
+        {update && update.behind > 0 && <button className="btn" disabled={update.downloading} title={update.changes.map((c) => `• ${c.subject}`).join("\n")} onClick={() => void opf.restart()}>{updateLabel(update)}</button>}
         <button className="btn pri" onClick={() => void opf.openFull?.()}>Open OPF</button>
       </footer>
     </div>
