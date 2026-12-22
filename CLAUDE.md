@@ -5,6 +5,8 @@
 - `npm test` — vitest, all of `src/**/*.test.ts`
 - `npm run typecheck` — both TypeScript projects (main/core and renderer)
 - `npm run build` — Electron bundle into `out/`
+- `npm run try` — on the owner's Windows PC: builds this folder and runs it in place of the installed farm, with the real
+  settings; OPF Slicer's tabs show it. `npm run try -- --stop` puts the installed one back. Nothing goes through GitHub.
 - `npm run demo` / `npm run build:demo` — the renderer alone in a browser with simulated printers
 
 Run tests and typecheck before every commit.
@@ -46,8 +48,11 @@ Windows build (the repository root) runs `npm run pack:win` in farm/ (electron-b
 and installs `release/win-unpacked` as `farm\` next to `OPF.exe`; the farm program is
 `farm\OPF-Farm.exe`. When the Farm tab finds no farm it starts that one with `--background`, unless
 `launcher.json` points at a git copy (the owner's PC). An installed farm (`app.isPackaged`) does not
-pull from git. Every few hours it asks GitHub for a small farm update first, then for a newer installer
-(the download page, `DOWNLOAD_PAGE` in `src/main/updater.ts`: opf.iiteg.com, the site in `site/`). Its settings
+pull from git. It offers one update at a time (`src/main/installed-update.ts`): a newer installer when there is one
+(asked hourly), with the small farm update fetched quietly beside it, otherwise the small farm update. When a
+change needs the installer, publish the installer before the farm update, or people update twice. `runInstaller()`
+closes OPF Slicer and the farm before installing. Every page asks `/api/v1/ui/update` every 5 s and reloads when
+`runtimeId` changes. Its settings
 folder is the same `%APPDATA%\OPF`. Keep `package.json`'s `version` in step with the release tag.
 
 ### Small farm updates (from 0.2.2)

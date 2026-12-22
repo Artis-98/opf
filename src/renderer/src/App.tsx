@@ -8,6 +8,7 @@ import { emptyPrep, newPlate, PrepareView, type PrepState } from "./views/Prepar
 import { PrinterDialog, SettingsDialog, WhatsNewDialog } from "./views/Dialogs";
 import type { Change, UpdateInfo } from "../../preload/api";
 import { Icon } from "./components/icons";
+import { updateLabel } from "./format";
 import { arrange, loadModel, placeholder, plateSize, type PlateObject } from "./models";
 import { matchFilaments } from "../../core/filament";
 import type { InboxItem, PlateJob, PrinterConfig } from "../../core/types";
@@ -207,7 +208,7 @@ function Shell() {
 
   return (
     <div className={`app ${embedded ? "embedded" : ""} ${snap.connection?.mode === "client" ? "shared-client" : ""}`}>
-      {restarting && <div className="opf-restarting" role="status"><span className="opf-spinner large" /><h2>Restarting OPF…</h2><p>Your farm will reconnect automatically.</p></div>}
+      {restarting && <div className="opf-restarting" role="status"><span className="opf-spinner large" /><h2>{update?.installer ? "Installing the new OPF…" : "Restarting OPF…"}</h2><p>{update?.installer ? "OPF closes and opens again by itself." : "Your farm will reconnect automatically."}</p></div>}
       <header className={`topbar ${embedded ? "embedded" : ""}`}>
         {!embedded && (
           <>
@@ -224,7 +225,7 @@ function Shell() {
               onClick={() => {
                 if (update.installer && !window.confirm("OPF closes, installs the new version and opens again. Windows asks you to allow the installer. Save your project in Prepare first.")) return;
                 if (!update.download) setRestarting(true); void opf.restart().catch(() => { setRestarting(false); toast("OPF could not restart. Please try again."); }); }}>
-              {update.downloading ? <><span className="opf-spinner" />Downloading update…</> : update.download ? `${update.changes[0]?.subject ?? "A new OPF is out"} · Download` : update.ready ? "Update ready · Restart" : "Update available · Restart"}
+              {update.downloading ? <><span className="opf-spinner" />{updateLabel(update)}</> : updateLabel(update)}
             </button>
           )}
           {update?.runningVersion && <span className="chip hide-md" title={`Installed OPF ${update.installedVersion}; running farm ${update.runningVersion}`}>Farm {update.runningVersion}</span>}

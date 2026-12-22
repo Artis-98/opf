@@ -135,6 +135,7 @@ export function startMini(farm: Pick<FarmService, "snapshot" | "subscribe">, opt
     const s = u.state();
     if (checking) return [{ label: "Checking for updates…", enabled: false }];
     if (s.downloading) return [{ label: "Downloading an update…", enabled: false }];
+    if (s.installer) return [{ label: "Install the new OPF", click: () => u.restart() }];
     if (s.ready || (s.behind > 0 && !s.download)) return [{ label: "Restart to update", click: () => u.restart() }];
     if (s.download) return [{ label: "Download the new OPF…", click: () => u.restart() }];
     return [{ label: "Check for updates", click: () => void checkNow() }];
@@ -150,6 +151,7 @@ export function startMini(farm: Pick<FarmService, "snapshot" | "subscribe">, opt
     // Asked for, so shown even in quiet hours.
     const say = (title: string, body: string) => notify({ printerId: "", title, body }, false);
     if (!reached) say("Could not check for updates", "OPF could not reach GitHub. It looks again every hour.");
+    else if (s.installer) say("A new OPF is ready", "Right-click OPF's icon and choose Install the new OPF. The printers carry on printing.");
     else if (s.ready || s.downloading || (s.behind > 0 && !s.download)) say("An OPF update is ready", "Right-click OPF's icon and choose Restart to update. The printers carry on printing.");
     else if (s.download) say("A new OPF is out", "Right-click OPF's icon and choose Download the new OPF.");
     else say("OPF is up to date", `Farm ${s.runningVersion ?? app.getVersion()}.`);

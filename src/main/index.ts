@@ -12,8 +12,9 @@ import { makeDriverFactory } from "./drivers";
 import { slicePlate } from "./slicer";
 import { startHost, type Host } from "./host";
 import type { UpdateHooks } from "./api";
-import { changesSinceLastRun, checkForRelease, checkForUpdate, downloadInstaller, isCheckout, restartThroughLauncher, runInstaller, type Change, type UpdateState } from "./updater";
-import { checkFarmUpdate, installFarmUpdate, markGood, readState } from "./farm-update";
+import { changesSinceLastRun, checkForUpdate, isCheckout, restartThroughLauncher, runInstaller, type Change, type UpdateState } from "./updater";
+import { markGood } from "./farm-update";
+import { installedChecker } from "./installed-update";
 import { slicerExe, startMini, type Mini } from "./mini";
 import { discoverPrinters } from "./discover";
 import { findFarms } from "./farm-network";
@@ -70,8 +71,8 @@ const running = process.env.OPF_FARM_UPDATE || app.getVersion();
 
 /**
  * Updates. A copy running from its git folder (started by OPF.bat) pulls and restarts itself. An
- * installed copy asks GitHub now and then: a small farm update is downloaded and offered as a restart
- * (farm-update.ts); a new installer is offered as its download page.
+ * installed copy asks GitHub now and then and offers one thing (installed-update.ts): a new installer, or
+ * else a small farm update, either of them downloaded first.
  * The window asks over IPC; the web page (in OPF Slicer, or a browser) over the local web server.
  */
 /** OPF's own updates, for the windows, the local API and the tray menu. */
@@ -147,38 +148,8 @@ function watchForUpdates(): Updates {
   if (!fromGit && !app.isPackaged) return hooks;
   if (fromGit) changesSinceLastRun(root, join(userData, "version.json")).then((c) => (whatsNew = c), () => {});
 
-  /** Installed: a small farm update first (downloaded right away), otherwise a newer installer. */
-  let releaseCheckedAt = 0;
-  const checkInstalled = async (): Promise<UpdateState | null> => {
-    const m = await checkFarmUpdate(running, __OPF_DEPS__, userData).catch(() => null);
-    if (m) {
-      const update = { behind: Math.max(1, m.changes.length), changes: m.changes.length ? m.changes : [{ subject: `OPF farm ${m.version}`, body: "" }] };
-      // Already downloaded: the button stays as it is, no "downloading" again every few minutes.
-      if (readState(userData)?.version !== m.version) {
-        publish({ ...update, downloading: true });
-        try {
-          await installFarmUpdate(m, userData, running);
-        } catch (e) {
-          publish(null);
-          throw e;
-        }
-      }
-      return { ...update, ready: true };
-    }
-    // GitHub's API allows 60 questions an hour per address, shared by every PC there: the installer once an hour.
-    if (state?.download || state?.installer || Date.now() - releaseCheckedAt < 60 * 60_000) return state;
-    releaseCheckedAt = Date.now();
-    const release = await checkForRelease(app.getVersion());
-    if (!release?.installerUrl || process.platform !== "win32") return release;
-    // Windows: the new installer comes down now, so the button next to the version installs it at once.
-    publish({ ...release, download: undefined, downloading: true });
-    try {
-      const installer = await downloadInstaller(release.installerUrl, release.installerSize, join(userData, "installer"));
-      return { ...release, download: undefined, ready: true, installer };
-    } catch {
-      return release; // the download page still has it
-    }
-  };
+  const checkInstalled = installedChecker({ running, installed: app.getVersion(), deps: __OPF_DEPS__, userData,
+    windows: process.platform === "win32", publish });
   let looking: Promise<boolean> | null = null;
   check = () =>
     (looking ??= (fromGit ? checkForUpdate(root) : checkInstalled()).then(
